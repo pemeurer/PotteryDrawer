@@ -78,6 +78,7 @@ def make_window(name='w'):
 
 def activate(w):
     w.show()
+    w.move(-32000, -32000)          # außerhalb des Bildschirms: echte Mausbewegungen stören die simulierten Ereignisse nicht
     w.raise_()
     w.activateWindow()
     QTest.qWaitForWindowActive(w, 3000)
@@ -410,6 +411,7 @@ def test_combo_elide():
         cb.addItem(t, v)
     cb.setFixedWidth(167)
     cb.show()
+    cb.move(-32000, -32000)          # außerhalb des Bildschirms: echte Mausbewegungen stören die simulierten Ereignisse nicht
     pump()
     full = cb.currentText()
     assert cb.toolTip() == full

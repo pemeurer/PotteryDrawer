@@ -86,6 +86,7 @@ def make_window(st=None, w_=1400, h_=900):
     w = W.MainWindow(st or M.AppState(), autosave_path=None)
     w.resize(w_, h_)
     w.show()
+    w.move(-32000, -32000)          # außerhalb des Bildschirms: echte Mausbewegungen stören die simulierten Ereignisse nicht
     pump(10)
     w.canvas.fit()
     pump(4)

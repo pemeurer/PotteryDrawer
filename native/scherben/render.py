@@ -467,7 +467,9 @@ def page_ops(state, pg: dict, bg: bool = True) -> list:
     num = pg.get('number')
     try:                                    # wie num % 2 im JS: keine Zahl (NaN) -> rechts
         nf = float(num if num is not None else 0)
-        left = math.isfinite(nf) and int(nf) % 2 == 0
+        even = math.isfinite(nf) and int(nf) % 2 == 0
+        odd = math.isfinite(nf) and abs(int(nf) % 2) == 1
+        left = odd if (state.doc or {}).get('headerAuto') == 'evenRight' else even      # projektweite Automatik
     except (TypeError, ValueError):
         left = False
     side = pg.get('headerSide')             # vom Nutzer festgelegt: 'left' / 'right', sonst automatisch

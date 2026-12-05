@@ -48,6 +48,7 @@ def main():
     w = W.MainWindow(autosave_path=None)
     w.resize(1500, 950)
     w.show()
+    w.move(-32000, -32000)          # außerhalb des Bildschirms: echte Mausbewegungen stören die simulierten Ereignisse nicht
     pump(8)
     st, cv = w.state, w.canvas
     worst = 0.0

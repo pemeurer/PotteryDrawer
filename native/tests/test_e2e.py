@@ -110,6 +110,7 @@ def main():
     assert type(w.canvas) is Canvas
     w.resize(1500, 950)
     w.show()
+    w.move(-32000, -32000)          # außerhalb des Bildschirms: echte Mausbewegungen stören die simulierten Ereignisse nicht
     pump(8)
     st, cv, p = w.state, w.canvas, w.panel
     zooms, texts = [], []
@@ -493,6 +494,7 @@ def main():
     w2 = W.MainWindow(autosave_path=None)
     w2.resize(1500, 950)
     w2.show()
+    w2.move(-32000, -32000)          # außerhalb des Bildschirms: echte Mausbewegungen stören die simulierten Ereignisse nicht
     pump(6)
     assert w2.open_path(proj)
     pump(6)

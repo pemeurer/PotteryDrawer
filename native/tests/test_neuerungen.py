@@ -315,6 +315,7 @@ def make_window():
     st.commit()
     w = W.MainWindow(state=st, autosave_path=None, canvas_factory=Canvas)
     w.show()
+    w.move(-32000, -32000)          # außerhalb des Bildschirms: echte Mausbewegungen stören die simulierten Ereignisse nicht
     pump(6)
     w.canvas.fit()
     pump()

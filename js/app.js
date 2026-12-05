@@ -280,7 +280,8 @@
   function pageMarkup(pg, exp, bg) {
     var m = '', st = ST();
     if (bg !== false) m += '<rect x="0" y="0" width="' + PAGE.w + '" height="' + PAGE.h + '" fill="#fff"/>';
-    var left = pg.headerSide === 'left' || (pg.headerSide !== 'right' && pg.number % 2 === 0), ox = left ? FRAME.x : FRAME.x + FRAME.w, oa = left ? '' : ' text-anchor="end"';
+    var autoLeft = S.doc.headerAuto === 'evenRight' ? Math.abs(pg.number % 2) === 1 : pg.number % 2 === 0;          // projektweite Automatik
+    var left = pg.headerSide === 'left' || (pg.headerSide !== 'right' && autoLeft), ox = left ? FRAME.x : FRAME.x + FRAME.w, oa = left ? '' : ' text-anchor="end"';
     if (st.header === 'tafel') m += textEl(ox, 17.6, tp('Tafel {n}', { n: pg.number }), st.headerSize || SZ.tafel, ' font-weight="bold"' + oa);
     else if (st.header === 'running') {
       if (st.runTitle) m += textEl(PAGE.w / 2, 17.6, st.runTitle, st.headerSize, ' text-anchor="middle"', st.capFont);
@@ -1696,7 +1697,13 @@
     var s3 = h('section', {}, h('h4', {}, t('Tafel'), h('span', {}, btn(t('Duplizieren'), function () { var c = clone(pg); c.id = uid(); c.number = Math.max.apply(null, S.doc.pages.map(function (p) { return p.number; })) + 1; c.objs.forEach(reId); c.sectors.forEach(function (s) { s.id = uid(); }); S.doc.pages.splice(S.pi + 1, 0, c); S.pi++; S.sel = { ids: [], child: null, anchors: [] }; buildTabs(); commit(); }),
       ' ', btn(t('Löschen'), async function () { if (S.doc.pages.length < 2) return toast(t('Die letzte Tafel kann nicht gelöscht werden.')); if (await ask(t('Tafel löschen'), t('Tafel {n} mit allen Funden löschen?', { n: pg.number }), [['', t('Abbrechen')], ['ok', t('Löschen')]])) { S.doc.pages.splice(S.pi, 1); S.pi = Math.max(0, S.pi - 1); S.sel = { ids: [], child: null, anchors: [] }; buildTabs(); commit(); } }))));
     s3.appendChild(row(t('Tafelnummer'), bind(h('input', { type: 'number', min: 1, step: 1, value: pg.number }), function (v) { pg.number = Math.max(1, Math.round(num(v, 1))); buildTabs(); })));
-    s3.appendChild(row(t('„Tafel N“ steht'), sel([['auto', t('automatisch (gerade links, ungerade rechts)')], ['left', t('links')], ['right', t('rechts')]], pg.headerSide || 'auto', function (v) { if (v === 'auto') delete pg.headerSide; else pg.headerSide = v; })));
+    var sideVal = pg.headerSide === 'left' || pg.headerSide === 'right' ? pg.headerSide : (S.doc.headerAuto === 'evenRight' ? 'autoR' : 'auto');
+    s3.appendChild(row(t('„Tafel N“ steht'), sel([['auto', t('automatisch (gerade links, ungerade rechts)')], ['autoR', t('automatisch (gerade rechts, ungerade links)')], ['left', t('links')], ['right', t('rechts')]], sideVal, function (v) {
+      if (v === 'left' || v === 'right') { pg.headerSide = v; return; }
+      delete pg.headerSide;                                   // Automatik gilt für alle Tafeln ohne eigene Einstellung
+      if (v === 'autoR') S.doc.headerAuto = 'evenRight'; else delete S.doc.headerAuto;
+      toast(t('Gilt für alle Tafeln ohne eigene Einstellung.'));
+    })));
     s3.appendChild(row(t('Bezeichnung'), bind(h('input', { type: 'text', value: pg.title, placeholder: t('z. B. FS 1') }), function (v) { pg.title = v; })));
     s3.appendChild(row(t('Standard-M.'), scaleSelect(pg.scale, function (v) {
       var old = pg.scale; pg.scale = v;

@@ -2306,6 +2306,8 @@ def normalize_doc(doc: dict) -> dict:
         doc['font'] = FONTS[0][1]
     if 'style' in doc and not isinstance(doc['style'], dict):
         del doc['style']
+    if doc.get('headerAuto') not in (None, 'evenRight'):
+        del doc['headerAuto']
     if isinstance(doc.get('style'), dict):
         _norm_style(doc['style'])
     for i, pg in enumerate(doc['pages']):

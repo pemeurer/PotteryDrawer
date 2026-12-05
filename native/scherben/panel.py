@@ -1289,12 +1289,19 @@ class Panel(QScrollArea):
         self.fields['page_number'] = number
         lay.addWidget(self._row(t('Tafelnummer'), number))
         def set_side(v, pg=pg):
-            if v == 'auto':
-                pg.pop('headerSide', None)
-            else:
+            if v in ('left', 'right'):
                 pg['headerSide'] = v
-        side = self._select([('auto', t('automatisch (gerade links, ungerade rechts)')), ('left', t('links')), ('right', t('rechts'))],
-                            pg.get('headerSide') or 'auto', set_side)
+                return
+            pg.pop('headerSide', None)                 # Automatik gilt für alle Tafeln ohne eigene Einstellung
+            if v == 'autoR':
+                s.doc['headerAuto'] = 'evenRight'
+            else:
+                s.doc.pop('headerAuto', None)
+            self.toast.emit(t('Gilt für alle Tafeln ohne eigene Einstellung.'), 3200)
+        hs = pg.get('headerSide')
+        side_val = hs if hs in ('left', 'right') else ('autoR' if s.doc.get('headerAuto') == 'evenRight' else 'auto')
+        side = self._select([('auto', t('automatisch (gerade links, ungerade rechts)')), ('autoR', t('automatisch (gerade rechts, ungerade links)')),
+                             ('left', t('links')), ('right', t('rechts'))], side_val, set_side)
         self.fields['page_header_side'] = side
         lay.addWidget(self._row(t('„Tafel N“ steht'), side))
         title = self._line(pg.get('title') or '', lambda v: pg.__setitem__('title', v), t('z. B. FS 1'))

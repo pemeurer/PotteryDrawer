@@ -74,6 +74,7 @@ def add_profile(st, at=(60, 150)):
 def test_window_basics():
     w = W.MainWindow(autosave_path=AUTOSAVE, canvas_factory=Canvas)
     w.show()
+    w.move(-32000, -32000)          # außerhalb des Bildschirms: echte Mausbewegungen stören die simulierten Ereignisse nicht
     pump(6)
     assert (w.width(), w.height()) == (1500, 950) or w.isMaximized(), (w.width(), w.height())
     assert isinstance(w.panel, Panel) and w.panel.width() == 300
@@ -556,6 +557,7 @@ def test_autosave(w):
     # Schließen mit „Verwerfen“ löscht die Sicherung
     w3.ask_unsaved = lambda: 'cancel'
     w3.show()
+    w3.move(-32000, -32000)          # außerhalb des Bildschirms: echte Mausbewegungen stören die simulierten Ereignisse nicht
     pump()
     w3.close()
     pump()
@@ -607,6 +609,7 @@ def test_screenshots(w, scan):
     for dlg, name in ((W.ExportDialog('png', w), 'dialog_export.png'), (W.HelpDialog(w), 'dialog_hilfe.png')):
         dlg.setModal(False)
         dlg.show()
+        dlg.move(-32000, -32000)          # außerhalb des Bildschirms: echte Mausbewegungen stören die simulierten Ereignisse nicht
         pump(6)
         f = os.path.join(OUT, name)
         assert dlg.grab().save(f)

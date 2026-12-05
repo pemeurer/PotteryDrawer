@@ -80,6 +80,7 @@ def make_window(st):
     w = W.MainWindow(st, autosave_path=None)
     w.resize(1500, 950)
     w.show()
+    w.move(-32000, -32000)          # außerhalb des Bildschirms: echte Mausbewegungen stören die simulierten Ereignisse nicht
     pump(10)
     w.canvas.fit()
     pump(4)
@@ -233,10 +234,13 @@ def test_switch_window():
     assert [a.text() for a in w.lang_menu.actions()] == [n for _c, n in I18N.languages()]
     about = w.about_dialog()
     about.show()
+    about.move(-32000, -32000)          # außerhalb des Bildschirms: echte Mausbewegungen stören die simulierten Ereignisse nicht
     exp = w.export_dialog('png')
     exp.show()
+    exp.move(-32000, -32000)          # außerhalb des Bildschirms: echte Mausbewegungen stören die simulierten Ereignisse nicht
     helpd = w.help_dialog()
     helpd.show()
+    helpd.move(-32000, -32000)          # außerhalb des Bildschirms: echte Mausbewegungen stören die simulierten Ereignisse nicht
     pump(4)
     seen_titles = set()
     for code in CODES[1:] + ['de']:
@@ -389,6 +393,7 @@ def test_layout_and_screenshots():
         w.set_ui_language(code)
         d = dlg_fn()
         d.show()
+        d.move(-32000, -32000)          # außerhalb des Bildschirms: echte Mausbewegungen stören die simulierten Ereignisse nicht
         pump(6)
         for c in d.findChildren(Check):
             assert not c.isVisible() or c.height() + 1 >= c.heightForWidth(c.width()), (code, c.text())
