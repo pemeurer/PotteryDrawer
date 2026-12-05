@@ -1288,6 +1288,15 @@ class Panel(QScrollArea):
         self._spin_bind(number, lambda v: pg.__setitem__('number', max(1, int(v))), False, self.pagesChanged.emit)
         self.fields['page_number'] = number
         lay.addWidget(self._row(t('Tafelnummer'), number))
+        def set_side(v, pg=pg):
+            if v == 'auto':
+                pg.pop('headerSide', None)
+            else:
+                pg['headerSide'] = v
+        side = self._select([('auto', t('automatisch (gerade links, ungerade rechts)')), ('left', t('links')), ('right', t('rechts'))],
+                            pg.get('headerSide') or 'auto', set_side)
+        self.fields['page_header_side'] = side
+        lay.addWidget(self._row(t('„Tafel N“ steht'), side))
         title = self._line(pg.get('title') or '', lambda v: pg.__setitem__('title', v), t('z. B. FS 1'))
         self.fields['page_title'] = title
         lay.addWidget(self._row(t('Bezeichnung'), title))

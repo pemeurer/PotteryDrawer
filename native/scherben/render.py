@@ -470,6 +470,9 @@ def page_ops(state, pg: dict, bg: bool = True) -> list:
         left = math.isfinite(nf) and int(nf) % 2 == 0
     except (TypeError, ValueError):
         left = False
+    side = pg.get('headerSide')             # vom Nutzer festgelegt: 'left' / 'right', sonst automatisch
+    if side in ('left', 'right'):
+        left = side == 'left'
     ox, oa = (FRAME['x'], 'start') if left else (FRAME['x'] + FRAME['w'], 'end')
     if st.get('header') == 'tafel':
         ops.append(_t(ox, 17.6, M.tp('Tafel {n}', {'n': num}, state), st.get('headerSize') or SZ['tafel'], oa, True))
