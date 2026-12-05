@@ -54,6 +54,7 @@ ICONS = {
     'ellipse': '<ellipse cx="12" cy="12" rx="8.5" ry="6.5"/>',
     'fill': '<path d="M5 13l7-8 7 8-7 6z" fill="#26231f"/><path d="M20 16c1.5 2 1.5 4 0 4s-1.5-2 0-4z"/>',
     'text': '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>',
+    'measure': '<path d="M3 16.5L16.5 3l4.5 4.5L7 21z"/><path d="M7.5 12l2 2M10.5 9l2 2M13.5 6l2 2"/>',
     'hand': '<path d="M8 12V6a1.5 1.5 0 0 1 3 0v5V4.5a1.5 1.5 0 0 1 3 0V11V6a1.5 1.5 0 0 1 3 0v8c0 4-2.5 6-6 6-3 0-4.5-1.5-6.5-5'
             'L5 12.5c-.8-1.5 1.2-2.6 2.2-1.300z"/>',
 }
@@ -136,6 +137,7 @@ def help_html() -> str:
         (t('<kbd>Leertaste</kbd>+Ziehen') + ' / ' + k('H'), t('Ansicht verschieben'), _esc(t('Mausrad')) + ', ' + k('+') + ' / ' + k('−'),
          t('Zoomen')),
         (k(_key('Del')), t('Löschen'), _esc(t('Pfeiltasten')), t('0,1 mm schieben (⇧ = 1 mm)')),
+        (k('M'), t('Messen (Länge, Abstand)'), '', ''),
         (k('S'), t('Einrasten an/aus (Alt beim Ziehen = frei)'), k('F1'), t('Kurzanleitung & Tastenkürzel')),
         (k('N'), t('Neuer Fund beginnen'), k('O'), t('Vorzeichnungen ein/aus')),
         (_esc(t('Doppelklick')), t('Direktauswahl: Punkt einfügen / Ecke↔Kurve'), k('⇧'), t('45°-Raster, proportional')),

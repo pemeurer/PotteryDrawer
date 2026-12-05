@@ -65,18 +65,21 @@ WIDTH_CHIPS = [0.25, 0.35, 0.5, 0.75, 1, 1.5]
 STROKE_SWATCHES = [INK, '#000000', '#6e6e6e', '#c0392b']
 FILL_SWATCHES = ['none', INK, '#8c8c8c', '#d0d0d0', '#ffffff']
 DASHES = [('solid', N_('durchgezogen')), ('dashed', N_('gestrichelt (ergänzt)')), ('dotted', N_('gepunktet'))]   # Anzeige mit t()
-TOOLS = ['select', 'direct', 'pen', 'free', 'line', 'rect', 'ellipse', 'fill', 'text', 'hand']
-TOOLBAR = ['select', 'direct', None, 'pen', 'free', 'line', 'rect', 'ellipse', None, 'fill', 'text', None, 'hand']
-KEYTOOLS = {'v': 'select', 'a': 'direct', 'p': 'pen', 'b': 'free', 'l': 'line', 'r': 'rect', 'e': 'ellipse', 'g': 'fill', 't': 'text', 'h': 'hand'}
+TOOLS = ['select', 'direct', 'pen', 'free', 'line', 'rect', 'ellipse', 'fill', 'text', 'measure', 'hand']
+TOOLBAR = ['select', 'direct', None, 'pen', 'free', 'line', 'rect', 'ellipse', None, 'fill', 'text', 'measure', None, 'hand']
+KEYTOOLS = {'v': 'select', 'a': 'direct', 'p': 'pen', 'b': 'free', 'l': 'line', 'r': 'rect', 'e': 'ellipse', 'g': 'fill', 't': 'text', 'h': 'hand',
+            'm': 'measure'}
 # Deutsche Quelltexte; angezeigt werden sie mit I18N.t() in der Sprache der Oberfläche
 TOOL_TITLES = {
     'select': N_('Auswahl (V)'), 'direct': N_('Direktauswahl – Punkte bearbeiten (A)'), 'pen': N_('Zeichenstift – Linien nachfahren (P)'),
     'free': N_('Freihand (B)'), 'line': N_('Linie (L)'), 'rect': N_('Rechteck (R)'), 'ellipse': N_('Ellipse / Kreis (E)'),
-    'fill': N_('Fläche füllen (G)'), 'text': N_('Text (T)'), 'hand': N_('Ansicht verschieben (H oder Leertaste)'),
+    'fill': N_('Fläche füllen (G)'), 'text': N_('Text (T)'), 'measure': N_('Messen – Länge von Linien und Abständen (M)'),
+    'hand': N_('Ansicht verschieben (H oder Leertaste)'),
 }
 HINTS = {
     'select': N_('Auswahl: Fund ziehen (rastet ein; Alt = frei, S = Einrasten aus) · Ecke ziehen = Maßstab ändern · Trennlinie ziehen = Sektor ändern'),
     'direct': N_('Direktauswahl: Punkte/Griffe ziehen · Segment ziehen = biegen, anklicken = wählen · Rahmen = Punkte wählen · Alt+Punkt = Griffe neu · Doppelklick = Punkt einfügen / Ecke↔Kurve · Entf = löschen'),
+    'measure': N_('Messen: Linie anklicken = ihre Länge · Ziehen = Abstand · rastet an Punkten, Schnittpunkten und Linien ein (Alt = frei, ⇧ = 45°)'),
     'pen': N_('Zeichenstift: Klick = Ecke · Ziehen = Kurve · ⌫ = letzter Punkt · Enter/Doppelklick = fertig · Startpunkt = schließen · Linienende = fortsetzen/verbinden · auf Linie = Punkt +, auf Punkt = Punkt −'),
     'free': N_('Freihand: mit gedrückter Maustaste nachfahren'), 'line': N_('Linie ziehen (⇧ = 45°)'), 'rect': N_('Rechteck ziehen (⇧ = Quadrat)'),
     'ellipse': N_('Ellipse ziehen (⇧ = Kreis)'), 'fill': N_('Füllen: in eine geschlossene Fläche klicken'),
@@ -339,6 +342,9 @@ class AppState:
         self.pen: dict | None = None
         self.free: dict | None = None
         self.calib: dict | None = None
+        # Messen (nur Anzeige, nicht im Dokument/Verlauf): {'a','b','scale'} = Abstand, {'item','path'} = Länge einer Linie
+        self.measure: dict | None = None
+        self.msnap: dict | None = None          # Einrastpunkt unter dem Zeiger {'p','kind','d'}
         self.tab: str = 'props'                 # Seitenleiste: 'props' (Eigenschaften) oder 'layers' (Ebenen)
         self.open: dict = {}                    # Ebenen: aufgeklappte Funde {id: bool}
         self.keep_size: bool = False            # Fund-Maßstab: Größe auf dem Blatt beibehalten
@@ -1212,7 +1218,145 @@ def status_hint(state: AppState) -> str:
     h = I18N.t(CALIB_HINT if state.calib else HINTS.get(state.tool, ''))
     if it and state.tool in ('pen', 'free', 'line', 'rect', 'ellipse'):
         h = I18N.t('Zeichnet in Fund {no} · N = neuer Fund', {'no': it.get('no') or I18N.t('(ohne Nr.)')}) + '  |  ' + h
+    if state.tool == 'measure' and state.measure:
+        h = measure_text(state, True)
     return h
+
+
+# ---------- Messen (Lineal) ----------
+def dec_ui(n: float, dig: int) -> str:
+    """Zahl für die Oberfläche: deutsches Komma, bei englischer Oberfläche Punkt (decUI im JS)."""
+    v = de(n, dig)
+    return v.replace(',', '.', 1) if I18N.ui_lang() == 'en' else v
+
+
+def seg_x(a: dict, b: dict, c: dict, d: dict) -> dict | None:
+    """Schnittpunkt zweier Strecken oder None."""
+    rx, ry = b['x'] - a['x'], b['y'] - a['y']
+    qx, qy = d['x'] - c['x'], d['y'] - c['y']
+    den = rx * qy - ry * qx
+    if abs(den) < 1e-12:
+        return None
+    u = ((c['x'] - a['x']) * qy - (c['y'] - a['y']) * qx) / den
+    v = ((c['x'] - a['x']) * ry - (c['y'] - a['y']) * rx) / den
+    if -1e-9 <= u <= 1 + 1e-9 and -1e-9 <= v <= 1 + 1e-9:
+        return {'x': a['x'] + u * rx, 'y': a['y'] + u * ry}
+    return None
+
+
+def measure_snap(state: AppState, p: dict, px: float, alt: bool = False) -> dict:
+    """Messpunkt einrasten: Ankerpunkt > Schnittpunkt > auf Linie (Fundlinien, Rahmen, Trennlinien).
+    Liefert {'p', 'kind' ('point'|'cross'|'line'|None), 'd'}."""
+    if not state.snap or alt:
+        return {'p': p, 'kind': None}
+    tol = SNAP_PX * px
+    segs: list = []
+    pt = None
+    pg = state.page()
+
+    def add_seg(a, b):
+        if G.dist_seg(p, a, b) <= tol * 4:
+            segs.append((a, b))
+    for o in pg['objs']:
+        if o.get('type') != 'item' or o.get('hidden'):
+            continue
+        bb = item_bbox(o, False)
+        if p['x'] < bb['x0'] - tol * 4 or p['x'] > bb['x1'] + tol * 4 or p['y'] < bb['y0'] - tol * 4 or p['y'] > bb['y1'] + tol * 4:
+            continue
+        for c in o['ch']:
+            if c.get('t') != 'path' or c.get('hidden') or len(c['pts']) < 1:
+                continue
+            for a in c['pts']:
+                A = to_page(o, a)
+                d = math.hypot(A['x'] - p['x'], A['y'] - p['y'])
+                if d <= tol and (not pt or d < pt['d']):
+                    pt = {'p': A, 'kind': 'point', 'd': d}
+            poly = [to_page(o, q) for q in G.flatten(c, 16)]
+            for i in range(len(poly) - 1):
+                add_seg(poly[i], poly[i + 1])
+    if pg.get('showFrame'):
+        st, F = ST(state), FRAME
+        x1, y1 = F['x'] + F['w'], F['y'] + F['h']
+        if st.get('frame'):
+            for L in ((F['x'], F['y'], x1, F['y']), (x1, F['y'], x1, y1), (x1, y1, F['x'], y1), (F['x'], y1, F['x'], F['y'])):
+                add_seg({'x': L[0], 'y': L[1]}, {'x': L[2], 'y': L[3]})
+        for i, l in enumerate(layout(pg)):
+            if i > 0 and st.get('hlines'):
+                add_seg({'x': F['x'], 'y': l['y0']}, {'x': x1, 'y': l['y0']})
+            for c in cols(l['s']):
+                if c['split'] and st.get('vlines'):
+                    add_seg({'x': c['x0'], 'y': l['y0']}, {'x': c['x0'], 'y': l['y1']})
+    if pt:
+        return pt
+    cr = None
+    n = len(segs)
+    for i in range(n):
+        si_, sie = segs[i]
+        for j in range(i + 1, n):
+            sj, sje = segs[j]
+            if sie is sj or si_ is sje:                 # Nachbarstücke derselben Linie
+                continue
+            X = seg_x(si_, sie, sj, sje)
+            if X:
+                d = math.hypot(X['x'] - p['x'], X['y'] - p['y'])
+                if d <= tol and (not cr or d < cr['d']):
+                    cr = {'p': X, 'kind': 'cross', 'd': d}
+    if cr:
+        return cr
+    ln = None
+    for a, b in segs:
+        dx, dy = b['x'] - a['x'], b['y'] - a['y']
+        l2 = dx * dx + dy * dy
+        u = max(0, min(1, ((p['x'] - a['x']) * dx + (p['y'] - a['y']) * dy) / l2)) if l2 else 0
+        Q = {'x': a['x'] + u * dx, 'y': a['y'] + u * dy}
+        d = math.hypot(Q['x'] - p['x'], Q['y'] - p['y'])
+        if d <= tol and (not ln or d < ln['d']):
+            ln = {'p': Q, 'kind': 'line', 'd': d}
+    return ln or {'p': p, 'kind': None}
+
+
+def measure_scale_at(state: AppState, p: dict) -> str:
+    """Maßstab des Fundes an dieser Stelle, sonst Standardmaßstab der Tafel."""
+    objs = state.page()['objs']
+    for o in reversed(objs):
+        if o.get('type') == 'item' and not o.get('hidden'):
+            b = item_bbox(o, False)
+            if b['x0'] <= p['x'] <= b['x1'] and b['y0'] <= p['y'] <= b['y1']:
+                return o['scale']
+    return state.page()['scale']
+
+
+def measure_text(state: AppState, full: bool) -> str:
+    m = state.measure
+    if not m:
+        return ''
+    if m.get('path'):
+        it, c = m['item'], m['path']
+        poly = G.flatten(c, 32)
+        L = 0.0
+        for i in range(len(poly) - 1):
+            L += math.hypot(poly[i + 1]['x'] - poly[i]['x'], poly[i + 1]['y'] - poly[i]['y'])
+        pr = {'real': dec_ui(L, 1), 's': it['scale'], 'paper': dec_ui(L * isc(it), 1)}
+        return I18N.t('Umfang: {real} mm am Original (M. {s}) · {paper} mm auf der Tafel' if c.get('closed')
+                      else 'Linie: {real} mm am Original (M. {s}) · {paper} mm auf der Tafel', pr)
+    a, b = m['a'], m['b']
+    d = math.hypot(b['x'] - a['x'], b['y'] - a['y'])
+    sc = m['scale']
+    ang = math.atan2(-(float(b['y']) - a['y']), b['x'] - a['x']) * 180 / math.pi     # float: -0 wie im JS (±180°)
+    if not full:
+        return dec_ui(d / parse_scale(sc), 1) + ' mm'
+    return I18N.t('{real} mm am Original (M. {s}) · {paper} mm auf der Tafel · {deg}°',
+                  {'real': dec_ui(d / parse_scale(sc), 1), 's': sc, 'paper': dec_ui(d, 1), 'deg': dec_ui(ang, 1)})
+
+
+def measure_hit(state: AppState, p: dict, px: float) -> dict | None:
+    """Klick mit dem Messwerkzeug: oberste Linie unter dem Zeiger als {'item','path'}, sonst None."""
+    for o in reversed(state.page()['objs']):
+        if o.get('type') == 'item':
+            c = hit_child(state, o, p, px)
+            if c and c.get('t') == 'path':
+                return {'item': o, 'path': c}
+    return None
 
 
 # ---------- Aktiver Fund / neue Pfade ----------
@@ -1806,6 +1950,8 @@ def set_tool(state: AppState, t: str) -> None:
         finish_pen(state)
     state.tool = t
     state.calib = None
+    state.measure = None
+    state.msnap = None
     if t not in ('direct', 'select'):
         state.sel['child'] = None
         state.sel['anchors'] = []

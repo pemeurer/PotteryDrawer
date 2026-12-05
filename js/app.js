@@ -545,6 +545,25 @@
       if (hvv) $('stHint').textContent = t(PEN_HINT[hvv.kind]); else if (S.penHinted) updateStatus();
       S.penHinted = !!hvv;
     }
+    if (S.tool === 'measure') {
+      var MC = '#d9480f';
+      if (S.msnap) {
+        var sp = S.msnap.p, k5 = 5 * u;
+        if (S.msnap.kind === 'point') m += '<rect x="' + (sp.x - k5) + '" y="' + (sp.y - k5) + '" width="' + 2 * k5 + '" height="' + 2 * k5 + '" fill="none" stroke="' + MC + '" stroke-width="' + 1.5 * u + '"/>';
+        else if (S.msnap.kind === 'cross') m += '<path d="M' + (sp.x - k5) + ' ' + (sp.y - k5) + 'L' + (sp.x + k5) + ' ' + (sp.y + k5) + 'M' + (sp.x - k5) + ' ' + (sp.y + k5) + 'L' + (sp.x + k5) + ' ' + (sp.y - k5) + '" stroke="' + MC + '" stroke-width="' + 1.5 * u + '"/>';
+        else m += '<circle cx="' + sp.x + '" cy="' + sp.y + '" r="' + 4 * u + '" fill="none" stroke="' + MC + '" stroke-width="' + 1.5 * u + '"/>';
+      }
+      var ms = S.measure;
+      if (ms && ms.path) {
+        m += '<g transform="' + geoTransform(ms.item) + '"><path d="' + G.pathD(ms.path) + '" fill="none" stroke="' + MC + '" stroke-width="' + 3 * u / isc(ms.item) + '" opacity=".8"/></g>';
+      } else if (ms && (ms.a.x !== ms.b.x || ms.a.y !== ms.b.y)) {
+        var ax = ms.a, bx2 = ms.b, ddx = bx2.x - ax.x, ddy = bx2.y - ax.y, dl = Math.hypot(ddx, ddy), nx = -ddy / dl * 4 * u, ny = ddx / dl * 4 * u;
+        m += '<path d="M' + ax.x + ' ' + ax.y + 'L' + bx2.x + ' ' + bx2.y + 'M' + (ax.x - nx) + ' ' + (ax.y - ny) + 'L' + (ax.x + nx) + ' ' + (ax.y + ny) + 'M' + (bx2.x - nx) + ' ' + (bx2.y - ny) + 'L' + (bx2.x + nx) + ' ' + (bx2.y + ny) + '" stroke="' + MC + '" stroke-width="' + 1.5 * u + '"/>';
+        var lab = measureText(false), fs = 12 * u, tw = lab.length * fs * 0.56 + 6 * u, mx = (ax.x + bx2.x) / 2 + nx * 2.5, my = (ax.y + bx2.y) / 2 + ny * 2.5;
+        m += '<rect x="' + (mx - tw / 2) + '" y="' + (my - fs * 0.85) + '" width="' + tw + '" height="' + fs * 1.25 + '" rx="' + 3 * u + '" fill="#fff" stroke="' + MC + '" stroke-width="' + u + '" opacity=".95"/>' +
+          '<text x="' + mx + '" y="' + (my + fs * 0.2) + '" text-anchor="middle" font-size="' + fs + '" font-family="Segoe UI, Arial, sans-serif" fill="' + MC + '">' + esc(lab) + '</text>';
+      }
+    }
     if (S.free) m += '<polyline points="' + S.free.pts.map(function (p) { return p.x + ',' + p.y; }).join(' ') + '" fill="none" stroke="' + S.style.stroke + '" stroke-width="' + Math.max(u, S.style.width * PT) + '"/>';
     if (S.guides) S.guides.forEach(function (g) {
       var st = '" stroke="#e0218a" stroke-width="' + u + '" stroke-dasharray="' + 4 * u + ' ' + 2 * u + '"/>';
@@ -565,6 +584,7 @@
   var HINTS = {
     select: N_('Auswahl: Fund ziehen (rastet ein; Alt = frei, S = Einrasten aus) · Ecke ziehen = Maßstab ändern · Trennlinie ziehen = Sektor ändern'),
     direct: N_('Direktauswahl: Punkte/Griffe ziehen · Segment ziehen = biegen, anklicken = wählen · Rahmen = Punkte wählen · Alt+Punkt = Griffe neu · Doppelklick = Punkt einfügen / Ecke↔Kurve · Entf = löschen'),
+    measure: N_('Messen: Linie anklicken = ihre Länge · Ziehen = Abstand · rastet an Punkten, Schnittpunkten und Linien ein (Alt = frei, ⇧ = 45°)'),
     pen: N_('Zeichenstift: Klick = Ecke · Ziehen = Kurve · ⌫ = letzter Punkt · Enter/Doppelklick = fertig · Startpunkt = schließen · Linienende = fortsetzen/verbinden · auf Linie = Punkt +, auf Punkt = Punkt −'),
     free: N_('Freihand: mit gedrückter Maustaste nachfahren'), line: N_('Linie ziehen (⇧ = 45°)'), rect: N_('Rechteck ziehen (⇧ = Quadrat)'),
     ellipse: N_('Ellipse ziehen (⇧ = Kreis)'), fill: N_('Füllen: in eine geschlossene Fläche klicken'), text: N_('Text: an die gewünschte Stelle klicken'), hand: N_('Ansicht verschieben')
@@ -572,6 +592,7 @@
   function updateStatus() {
     var it = selItem(), hint = S.calib ? t('Kalibrieren: zwei Punkte mit bekanntem Abstand anklicken (Esc = abbrechen)') : HINTS[S.tool] ? t(HINTS[S.tool]) : '';
     if (it && ['pen', 'free', 'line', 'rect', 'ellipse'].indexOf(S.tool) >= 0) hint = t('Zeichnet in Fund {no} · N = neuer Fund', { no: it.no || t('(ohne Nr.)') }) + '  |  ' + hint;
+    if (S.tool === 'measure' && S.measure) hint = measureText(true);
     $('stHint').textContent = hint; $('stHint').title = hint;
   }
 
@@ -974,6 +995,93 @@
     if (S.tool !== 'pen') { S.tool = 'pen'; document.querySelectorAll('#tools button').forEach(function (b) { b.classList.toggle('on', b.dataset.tool === 'pen'); }); svg.style.cursor = 'crosshair'; }
     toast(t('Linie wird fortgesetzt – weiterklicken; Enter = fertig'));
   }
+  /* ---------- Messen (Lineal) ---------- */
+  function decUI(n, dig) { var v = de(n, dig); return PD.i18n && PD.i18n.lang && PD.i18n.lang() === 'en' ? v.replace(',', '.') : v; }
+  function segX(a, b, c, d) {          // Schnittpunkt zweier Strecken oder null
+    var r = { x: b.x - a.x, y: b.y - a.y }, q = { x: d.x - c.x, y: d.y - c.y }, den = r.x * q.y - r.y * q.x;
+    if (Math.abs(den) < 1e-12) return null;
+    var u = ((c.x - a.x) * q.y - (c.y - a.y) * q.x) / den, v = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den;
+    return u >= -1e-9 && u <= 1 + 1e-9 && v >= -1e-9 && v <= 1 + 1e-9 ? { x: a.x + u * r.x, y: a.y + u * r.y } : null;
+  }
+  /* Messpunkt einrasten: Ankerpunkt > Schnittpunkt > auf Linie (Fundlinien, Rahmen, Trennlinien) */
+  function measureSnap(p, e) {
+    if (!S.snap || (e && e.altKey)) return { p: p, kind: null };
+    var tol = 7 * px(), segs = [], pt = null, pg = page();
+    function addSeg(a, b) { if (G.distSeg(p, a, b) <= tol * 4) segs.push([a, b]); }
+    pg.objs.forEach(function (o) {
+      if (o.type !== 'item' || o.hidden) return;
+      var bb = itemBBox(o, false);
+      if (p.x < bb.x0 - tol * 4 || p.x > bb.x1 + tol * 4 || p.y < bb.y0 - tol * 4 || p.y > bb.y1 + tol * 4) return;
+      o.ch.forEach(function (c) {
+        if (c.t !== 'path' || c.hidden || c.pts.length < 1) return;
+        c.pts.forEach(function (a) { var A = toPage(o, a), d = Math.hypot(A.x - p.x, A.y - p.y); if (d <= tol && (!pt || d < pt.d)) pt = { p: A, kind: 'point', d: d }; });
+        var poly = G.flatten(c, 16).map(function (q) { return toPage(o, q); });
+        for (var i = 0; i < poly.length - 1; i++) addSeg(poly[i], poly[i + 1]);
+      });
+    });
+    if (pg.showFrame) {
+      var st = ST(), F = FRAME, x1 = F.x + F.w, y1 = F.y + F.h;
+      if (st.frame) [[F.x, F.y, x1, F.y], [x1, F.y, x1, y1], [x1, y1, F.x, y1], [F.x, y1, F.x, F.y]].forEach(function (L) { addSeg({ x: L[0], y: L[1] }, { x: L[2], y: L[3] }); });
+      layout(pg).forEach(function (l, i) {
+        if (i > 0 && st.hlines) addSeg({ x: F.x, y: l.y0 }, { x: x1, y: l.y0 });
+        cols(l.s).forEach(function (c) { if (c.split && st.vlines) addSeg({ x: c.x0, y: l.y0 }, { x: c.x0, y: l.y1 }); });
+      });
+    }
+    if (pt) return pt;
+    var cr = null;
+    for (var i = 0; i < segs.length; i++) for (var j = i + 1; j < segs.length; j++) {
+      if (segs[i][1] === segs[j][0] || segs[i][0] === segs[j][1]) continue;          // Nachbarstücke derselben Linie
+      var X = segX(segs[i][0], segs[i][1], segs[j][0], segs[j][1]);
+      if (X) { var d = Math.hypot(X.x - p.x, X.y - p.y); if (d <= tol && (!cr || d < cr.d)) cr = { p: X, kind: 'cross', d: d }; }
+    }
+    if (cr) return cr;
+    var ln = null;
+    segs.forEach(function (sg) {
+      var a = sg[0], b = sg[1], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy, u = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+      var Q = { x: a.x + u * dx, y: a.y + u * dy }, d = Math.hypot(Q.x - p.x, Q.y - p.y);
+      if (d <= tol && (!ln || d < ln.d)) ln = { p: Q, kind: 'line', d: d };
+    });
+    return ln || { p: p, kind: null };
+  }
+  function measureScaleAt(p) {          // Maßstab des Fundes an dieser Stelle, sonst Standardmaßstab der Tafel
+    var o = page().objs;
+    for (var i = o.length - 1; i >= 0; i--) if (o[i].type === 'item' && !o[i].hidden) { var b = itemBBox(o[i], false); if (p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1) return o[i].scale; }
+    return page().scale;
+  }
+  function measureText(full) {
+    var m = S.measure; if (!m) return '';
+    if (m.path) {
+      var it = m.item, c = m.path, poly = G.flatten(c, 32), L = 0;
+      for (var i = 0; i < poly.length - 1; i++) L += Math.hypot(poly[i + 1].x - poly[i].x, poly[i + 1].y - poly[i].y);
+      var pr = { real: decUI(L, 1), s: it.scale, paper: decUI(L * isc(it), 1) };
+      return c.closed ? t('Umfang: {real} mm am Original (M. {s}) · {paper} mm auf der Tafel', pr) : t('Linie: {real} mm am Original (M. {s}) · {paper} mm auf der Tafel', pr);
+    }
+    var d = Math.hypot(m.b.x - m.a.x, m.b.y - m.a.y), sc = m.scale, ang = Math.atan2(-(m.b.y - m.a.y), m.b.x - m.a.x) * 180 / Math.PI;
+    if (!full) return decUI(d / parseScale(sc), 1) + ' mm';
+    return t('{real} mm am Original (M. {s}) · {paper} mm auf der Tafel · {deg}°', { real: decUI(d / parseScale(sc), 1), s: sc, paper: decUI(d, 1), deg: decUI(ang, 1) });
+  }
+  tools.measure = {
+    down: function (p, e) {
+      var s0 = measureSnap(p, e), a = s0.p, moved = false;
+      S.measure = { a: a, b: a, scale: measureScaleAt(a) };
+      startDrag(function (q, ev) {
+        if (!moved && !near(q, p, 3)) moved = true;
+        if (!moved) return;
+        var m = measureSnap(q, ev), b = m.p;
+        if (ev.shiftKey) b = snap45(a, b);
+        S.measure.b = b; S.msnap = m.kind ? m : null;
+        $('stHint').textContent = measureText(true);
+      }, function () {
+        if (!moved) {          // Klick: Länge der Linie unter dem Zeiger
+          var o = page().objs, hit = null;
+          for (var i = o.length - 1; i >= 0 && !hit; i--) if (o[i].type === 'item') { var c = hitChild(o[i], p); if (c && c.t === 'path') hit = { item: o[i], path: c }; }
+          S.measure = hit;
+        }
+        S.msnap = null;
+        $('stHint').textContent = S.measure ? measureText(true) : t(HINTS.measure);
+      });
+    }
+  };
   tools.direct = {
     down: function (p, e) {
       var sc = selChild(), last = p, moved = false;
@@ -1232,6 +1340,7 @@
     var p = evPt(e); S.cursor = p;
     $('stPos').textContent = de(p.x, 1) + ' / ' + de(p.y, 1) + ' mm';
     if (S.drag) { S.drag.move(p, e); if (S.drag.move && (S.space || e.buttons & 6 || S.tool === 'hand')) renderUI(); else render(); }
+    else if (S.tool === 'measure') { var ms0 = measureSnap(p, e); S.msnap = ms0.kind ? ms0 : null; renderUI(); }
     else if (S.pen || S.calib || S.tool === 'pen') renderUI();
   });
   function endDrag(e) { if (!S.drag) return; var d = S.drag; S.drag = null; d.up(evPt(e), e); render(); }
@@ -1367,7 +1476,7 @@
   }
   function setTool(t) {
     if (S.pen && t !== 'pen') finishPen();
-    S.tool = t; S.calib = null;
+    S.tool = t; S.calib = null; S.measure = null; S.msnap = null;
     if (t !== 'direct' && t !== 'select') { S.sel.child = null; S.sel.anchors = []; }
     document.querySelectorAll('#tools button').forEach(function (b) { b.classList.toggle('on', b.dataset.tool === t); });
     svg.style.cursor = { select: 'default', direct: 'default', hand: 'grab', text: 'text' }[t] || 'crosshair';
@@ -1400,7 +1509,7 @@
   document.querySelectorAll('.menu > button').forEach(function (b) { b.addEventListener('mouseenter', function () { if (document.querySelector('.menu.open')) { closeMenus(); b.parentNode.classList.add('open'); } }); });
 
   /* ---------- Tastatur ---------- */
-  var KEYTOOLS = { v: 'select', a: 'direct', p: 'pen', b: 'free', l: 'line', r: 'rect', e: 'ellipse', g: 'fill', t: 'text', h: 'hand' };
+  var KEYTOOLS = { v: 'select', a: 'direct', p: 'pen', b: 'free', l: 'line', r: 'rect', e: 'ellipse', g: 'fill', t: 'text', h: 'hand', m: 'measure' };
   window.addEventListener('keydown', function (e) {
     var tg = e.target, typing = tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT');
     if (document.querySelector('dialog[open]')) return;
@@ -1421,7 +1530,7 @@
     if (k === 'backspace') { e.preventDefault(); return undo(); }
     if (k === 'delete') return delSel();
     if (k === 'enter') { if (S.pen) finishPen(); return; }
-    if (k === 'escape') { if (S.calib) { S.calib = null; return render(); } if (S.pen) return finishPen(); S.sel = { ids: [], child: null, anchors: [] }; return render(); }
+    if (k === 'escape') { if (S.measure) { S.measure = null; return render(); } if (S.calib) { S.calib = null; return render(); } if (S.pen) return finishPen(); S.sel = { ids: [], child: null, anchors: [] }; return render(); }
     if (k === ' ') { e.preventDefault(); if (!S.space) { S.space = true; svg.style.cursor = 'grab'; } return; }
     if (k === 'f1') { e.preventDefault(); return cmds.help(); }
     if (k === '+' || k === '=') { var r = svg.getBoundingClientRect(); return zoomAt(1.25, r.left + r.width / 2, r.top + r.height / 2); }
@@ -1455,9 +1564,10 @@
     ellipse: [N_('Ellipse / Kreis (E)'), '<ellipse cx="12" cy="12" rx="8.5" ry="6.5"/>'],
     fill: [N_('Fläche füllen (G)'), '<path d="M5 13l7-8 7 8-7 6z" fill="currentColor"/><path d="M20 16c1.5 2 1.5 4 0 4s-1.5-2 0-4z"/>'],
     text: [N_('Text (T)'), '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'],
+    measure: [N_('Messen – Länge von Linien und Abständen (M)'), '<path d="M3 16.5L16.5 3l4.5 4.5L7 21z"/><path d="M7.5 12l2 2M10.5 9l2 2M13.5 6l2 2"/>'],
     hand: [N_('Ansicht verschieben (H oder Leertaste)'), '<path d="M8 12V6a1.5 1.5 0 013 0v5V4.5a1.5 1.5 0 013 0V11V6a1.5 1.5 0 013 0v8c0 4-2.500 6-6 6-3 0-4.500-1.500-6.500-5L5 12.500c-.8-1.500 1.200-2.600 2.200-1.300z"/>']
   };
-  ['select', 'direct', null, 'pen', 'free', 'line', 'rect', 'ellipse', null, 'fill', 'text', null, 'hand'].forEach(function (tl) {
+  ['select', 'direct', null, 'pen', 'free', 'line', 'rect', 'ellipse', null, 'fill', 'text', 'measure', null, 'hand'].forEach(function (tl) {
     if (!tl) return $('tools').appendChild(h('div', { class: 'gap' }));
     var b = h('button', { title: t(ICONS[tl][0]), onclick: function () { setTool(tl); render(); } });
     b.dataset.tool = tl; b.innerHTML = '<svg viewBox="0 0 24 24" style="color:#26231f">' + ICONS[tl][1] + '</svg>';

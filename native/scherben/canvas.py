@@ -23,6 +23,7 @@ STAGE_COLOR = '#8d8a84'
 GRIP_COLOR = '#b4532a'
 CALIB_COLOR = '#e0331f'
 PEN_START_FILL = '#ffd9c7'
+MEASURE_COLOR = '#d9480f'
 PX_PER_MM_100 = 96 / 25.4            # 100 % = Originalgröße bei 96 dpi
 ZOOM_MIN, ZOOM_MAX = 0.4, 120.0
 TOAST_MS = 3200
@@ -533,15 +534,71 @@ class Canvas(QWidget):
                     p.drawLine(S({'x': g['a'] - 3, 'y': g['y']}), S({'x': g['b'] + 3, 'y': g['y']}))
         if self.marquee:
             rect(self.marquee, [3, 2])
+        if st.tool == 'measure':
+            self._paint_measure(p)
         cal = st.calib
         if cal and cal.get('p1'):
             c2 = cal.get('p2') or self.cursor_pt or cal['p1']
             p.setPen(QPen(QColor(CALIB_COLOR), 1.5))
             p.drawLine(S(cal['p1']), S(c2))
 
+    def _paint_measure(self, p: QPainter) -> None:
+        """Messen: Einrastmarke (Punkt = Quadrat, Schnittpunkt = X, Linie = Kreis), Messstrecke mit Endstrichen und
+        Beschriftung bzw. hervorgehobene gemessene Linie (wie renderUI im JS, Größen in Bildschirm-px)."""
+        st, S, z = self.state, self.to_screen, self.view['z']
+        mc = QColor(MEASURE_COLOR)
+        ms = st.msnap
+        if ms:
+            sp, k5 = S(ms['p']), 5.0
+            p.setPen(QPen(mc, 1.5))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            if ms['kind'] == 'point':
+                p.drawRect(QRectF(sp.x() - k5, sp.y() - k5, 2 * k5, 2 * k5))
+            elif ms['kind'] == 'cross':
+                p.drawLine(QPointF(sp.x() - k5, sp.y() - k5), QPointF(sp.x() + k5, sp.y() + k5))
+                p.drawLine(QPointF(sp.x() - k5, sp.y() + k5), QPointF(sp.x() + k5, sp.y() - k5))
+            else:
+                p.drawEllipse(sp, 4.0, 4.0)
+        m = st.measure
+        if m and m.get('path'):
+            it = m['item']
+            sr = R.item_transform_scale(it)
+            tr = QTransform()
+            tr.translate((it['x'] - self.view['x']) * z, (it['y'] - self.view['y']) * z)
+            tr.scale(sr * z, sr * z)
+            p.setOpacity(0.8)
+            p.setPen(QPen(mc, 3))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPath(tr.map(R.path_to_qpath(m['path'])))
+            p.setOpacity(1.0)
+        elif m and (m['a']['x'] != m['b']['x'] or m['a']['y'] != m['b']['y']):
+            A, B = S(m['a']), S(m['b'])
+            dx, dy = B.x() - A.x(), B.y() - A.y()
+            dl = math.hypot(dx, dy) or 1
+            nx, ny = -dy / dl * 4, dx / dl * 4
+            p.setPen(QPen(mc, 1.5))
+            p.drawLine(A, B)
+            p.drawLine(QPointF(A.x() - nx, A.y() - ny), QPointF(A.x() + nx, A.y() + ny))
+            p.drawLine(QPointF(B.x() - nx, B.y() - ny), QPointF(B.x() + nx, B.y() + ny))
+            lab = M.measure_text(st, False)
+            fs = 12.0
+            f = QFont('Segoe UI')
+            f.setPixelSize(int(fs))
+            p.setFont(f)
+            tw = max(len(lab) * fs * 0.56, p.fontMetrics().horizontalAdvance(lab)) + 6
+            mx, my = (A.x() + B.x()) / 2 + nx * 2.5, (A.y() + B.y()) / 2 + ny * 2.5
+            p.setOpacity(0.95)
+            p.setPen(QPen(mc, 1))
+            p.setBrush(QColor('#ffffff'))
+            p.drawRoundedRect(QRectF(mx - tw / 2, my - fs * 0.85, tw, fs * 1.25), 3, 3)
+            p.setOpacity(1.0)
+            p.setPen(mc)
+            p.drawText(QRectF(mx - tw / 2, my - fs * 0.85, tw, fs * 1.25), Qt.AlignmentFlag.AlignCenter, lab)
+
     # ------------------------------------------------------------------ Ziehen
-    def _start_drag(self, move, up, pan: bool = False) -> None:
-        self.drag = {'move': move, 'up': up, 'pan': pan}
+    def _start_drag(self, move, up, pan: bool = False, ui: bool = False) -> None:
+        """ui=True: Ziehen ändert nur Bedienelemente (Messen) – das Zwischenbild der Tafel bleibt."""
+        self.drag = {'move': move, 'up': up, 'pan': pan, 'ui': ui}
         if pan:
             self._apply_cursor()
 
@@ -563,6 +620,8 @@ class Canvas(QWidget):
         self._dbl_pending = False
         self.state.free = None
         self.state.calib = None
+        self.state.measure = None
+        self.state.msnap = None
         self._apply_cursor()
 
     def _pan_drag(self, ev: _Ev) -> None:
@@ -1119,6 +1178,32 @@ class Canvas(QWidget):
         if msg:
             self._toast(msg)
 
+    # --- Messen (vorübergehende Anzeige: nicht im Dokument, nicht im Verlauf)
+    def _down_measure(self, p, e):
+        st = self.state
+        s0 = M.measure_snap(st, p, self.px(), e.alt)
+        a = s0['p']
+        st.measure = {'a': a, 'b': a, 'scale': M.measure_scale_at(st, a)}
+        d = {'moved': False}
+
+        def move(q, ev):
+            if not d['moved'] and not M.near(q, p, 3, self.px()):
+                d['moved'] = True
+            if not d['moved'] or not st.measure:
+                return
+            m = M.measure_snap(st, q, self.px(), ev.alt)
+            b = m['p']
+            if ev.shift:
+                b = M.snap45(a, b)
+            st.measure['b'] = b
+            st.msnap = m if m['kind'] else None
+
+        def up(_q, _ev):
+            if not d['moved']:                      # Klick: Länge der Linie unter dem Zeiger
+                st.measure = M.measure_hit(st, p, self.px())
+            st.msnap = None
+        self._start_drag(move, up, ui=True)
+
     # --- Kalibrieren
     def _calib_click(self, p: dict) -> None:
         st = self.state
@@ -1180,9 +1265,13 @@ class Canvas(QWidget):
         self.cursor_pt = p
         self.cursorMoved.emit(p['x'], p['y'])
         if self.drag:
-            pan = self.drag.get('pan')
+            pan = self.drag.get('pan') or self.drag.get('ui')
             with self._op(not pan):
                 self.drag['move'](p, ev)
+        elif self.state.tool == 'measure':            # Messen: Einrastpunkt unter dem Zeiger zeigen
+            ms = M.measure_snap(self.state, p, self.px(), ev.alt)
+            self.state.msnap = ms if ms['kind'] else None
+            self.update()
         elif self.state.tool == 'pen' and not self.state.calib:      # Zeichenstift: Hinweis, was ein Klick bewirkt
             hv = M.pen_hover(self.state, p, self.px())
             ph = t(M.PEN_HINT[hv['kind']]) if hv else None
@@ -1247,6 +1336,11 @@ class Canvas(QWidget):
                 self.finish_pen()
             return
         if key == K.Key_Escape:
+            if st.measure:                          # Messung verwerfen (nur Anzeige)
+                with self._op(False):
+                    st.measure = None
+                    st.msnap = None
+                return
             with self._op():
                 if st.calib:
                     st.calib = None
