@@ -349,6 +349,7 @@ class AppState:
         self.open: dict = {}                    # Ebenen: aufgeklappte Funde {id: bool}
         self.keep_size: bool = False            # Fund-Maßstab: Größe auf dem Blatt beibehalten
         self.snap: bool = True                  # Einrasten beim Ziehen (S); die Oberfläche merkt es sich in QSettings
+        self.ref_pt: int = 4                    # Bezugspunkt fürs Transformieren (0…8, 4 = Mitte); in QSettings gemerkt
         self.guides: list | None = None         # Hilfslinien beim Einrasten [{'x' oder 'y', 'a', 'b'}]
         self.on_change: list[Callable[[str], None]] = []
 
@@ -545,11 +546,17 @@ def _approx_text_bbox(t: dict) -> dict:
 
 def text_bbox(state, t: dict) -> dict:
     """BBox eines Textobjekts (Seiten-mm) über text_bbox_provider, sonst JS-Ersatzbox {x, y-3, x+10, y}."""
-    if text_bbox_provider:
-        b = text_bbox_provider(t, _doc_font(state))
-        if b:
-            return b
-    return {'x0': t['x'], 'y0': t['y'] - 3, 'x1': t['x'] + 10, 'y1': t['y']}
+    b = text_bbox_provider(t, _doc_font(state)) if text_bbox_provider else None
+    if not b:
+        b = {'x0': t['x'], 'y0': t['y'] - 3, 'x1': t['x'] + 10, 'y1': t['y']}
+    r = t.get('rot')
+    if not r or not isinstance(r, (int, float)) or isinstance(r, bool):
+        return b
+    a = r * math.pi / 180                     # gedrehter Text: Hülle der gedrehten Ecken (Drehung um x/y)
+    co, si = math.cos(a), math.sin(a)
+    ox, oy = t['x'], t['y']
+    return G.poly_bbox([{'x': ox + (qx - ox) * co - (qy - oy) * si, 'y': oy + (qx - ox) * si + (qy - oy) * co}
+                        for qx, qy in ((b['x0'], b['y0']), (b['x1'], b['y0']), (b['x1'], b['y1']), (b['x0'], b['y1']))])
 
 
 def obj_bbox(state, o: dict) -> dict:
@@ -1498,6 +1505,207 @@ def transform_item(state: AppState, it: dict, kind: str, deg: float = 0) -> None
     state.commit()
 
 
+# ---------- Transformieren: Auswahl drehen, skalieren, spiegeln, verschieben (wie js/app.js) ----------
+REF_PT_DEFAULT = 4                      # Bezugspunkt 0…8 (3 × 3, zeilenweise); 4 = Mitte
+
+
+def norm_deg(d: float) -> float:
+    """Winkel auf (-180, 180] bringen, auf 3 Stellen gerundet (normDeg im JS)."""
+    d = math.fmod(math.fmod(d, 360) + 360, 360)
+    if d > 180:
+        d -= 360
+    return js_round(d * 1000) / 1000
+
+
+def sel_bbox(state: AppState, objs: list | None = None) -> dict | None:
+    """Gemeinsame Hülle der (ausgewählten) Objekte in Seiten-mm oder None."""
+    b = None
+    for o in (state.sel_objs() if objs is None else objs):
+        b = G.union_bbox(b, obj_bbox(state, o))
+    return b
+
+
+def ref_point(b: dict, idx: int | None = None, state: AppState | None = None) -> dict:
+    """Bezugspunkt idx (0…8) der Hülle b; ohne idx der eingestellte Bezugspunkt (state.ref_pt, Std. Mitte)."""
+    if idx is None:
+        idx = getattr(state, 'ref_pt', None) if state is not None else None
+        idx = REF_PT_DEFAULT if idx is None else idx
+    return {'x': b['x0'] + (b['x1'] - b['x0']) * (idx % 3) / 2, 'y': b['y0'] + (b['y1'] - b['y0']) * (idx // 3) / 2}
+
+
+def rotate_obj(o: dict, deg: float, pv: dict) -> None:
+    """Objekt um den Seitenpunkt pv drehen (deg im Uhrzeigersinn). Funde: Teile in Fundkoordinaten, Bilder drehen ihre
+    Mitte und erhalten den Winkel zusätzlich; item.rot = Gesamtwinkel. Texte: Position und text.rot. Kein Commit."""
+    a = deg * math.pi / 180
+    co, si = math.cos(a), math.sin(a)
+    if o.get('type') == 'item':
+        lp = to_local(o, pv)
+
+        def f(x, y):
+            return {'x': lp['x'] + (x - lp['x']) * co - (y - lp['y']) * si, 'y': lp['y'] + (x - lp['x']) * si + (y - lp['y']) * co}
+        for c in o['ch']:
+            if c.get('t') == 'path':
+                G.map_path(c, f)
+                continue
+            n = f(c['x'] + c['w'] / 2, c['y'] + c['h'] / 2)
+            c['x'] = n['x'] - c['w'] / 2
+            c['y'] = n['y'] - c['h'] / 2
+            c['rot'] = norm_deg((c.get('rot') or 0) + deg)
+        o['rot'] = norm_deg((o.get('rot') or 0) + deg)
+    else:
+        dx, dy = o['x'] - pv['x'], o['y'] - pv['y']
+        o['x'] = pv['x'] + dx * co - dy * si
+        o['y'] = pv['y'] + dx * si + dy * co
+        o['rot'] = norm_deg((o.get('rot') or 0) + deg)
+
+
+def scale_obj(o: dict, f: float, pv: dict) -> None:
+    """Objekt um pv mit Faktor f skalieren: Funde über ihren Maßstab (Beschriftungsversatz mit), Texte über die
+    Schriftgröße. Kein Commit."""
+    o['x'] = pv['x'] + (o['x'] - pv['x']) * f
+    o['y'] = pv['y'] + (o['y'] - pv['y']) * f
+    if o.get('type') == 'item':
+        o['scale'] = fmt_scale(isc(o) * f)
+        lb = o.get('label')
+        if lb:
+            lb['dx'] = (lb.get('dx') or 0) * f
+            lb['dy'] = (lb.get('dy') or 0) * f
+    else:
+        o['size'] = max(1, js_round((o.get('size') or 7) * f * 100) / 100)
+
+
+def flip_obj(o: dict, vert: bool, pv: dict) -> None:
+    """Objekt an der senkrechten (vert=False) bzw. waagerechten Achse durch pv spiegeln. Kein Commit."""
+    if o.get('type') == 'item':
+        lp = to_local(o, pv)
+        if vert:
+            def f(x, y):
+                return {'x': x, 'y': 2 * lp['y'] - y}
+        else:
+            def f(x, y):
+                return {'x': 2 * lp['x'] - x, 'y': y}
+        for c in o['ch']:
+            if c.get('t') == 'path':
+                G.map_path(c, f)
+                continue
+            n = f(c['x'] + c['w'] / 2, c['y'] + c['h'] / 2)
+            c['x'] = n['x'] - c['w'] / 2
+            c['y'] = n['y'] - c['h'] / 2
+            c['flip'] = not c.get('flip')
+            c['rot'] = norm_deg(180 - (c.get('rot') or 0) if vert else -(c.get('rot') or 0))
+        o['rot'] = norm_deg(180 - (o.get('rot') or 0) if vert else -(o.get('rot') or 0))
+    elif vert:
+        o['y'] = 2 * pv['y'] - o['y']
+    else:
+        o['x'] = 2 * pv['x'] - o['x']
+
+
+def rotate_sel(state: AppState, deg: float, pv: dict | None = None) -> bool:
+    """Auswahl um pv (Std. Bezugspunkt) drehen. Commit. False, wenn nichts ausgewählt ist."""
+    so = state.sel_objs()
+    b = sel_bbox(state, so)
+    if not b:
+        return False
+    pv = pv or ref_point(b, None, state)
+    for o in so:
+        rotate_obj(o, deg, pv)
+    state.commit()
+    return True
+
+
+def scale_sel(state: AppState, f: float, pv: dict | None = None) -> bool:
+    so = state.sel_objs()
+    b = sel_bbox(state, so)
+    if not b or not (f > 0):
+        return False
+    pv = pv or ref_point(b, None, state)
+    for o in so:
+        scale_obj(o, f, pv)
+    state.commit()
+    return True
+
+
+def flip_sel(state: AppState, vert: bool) -> bool:
+    """Auswahl um die Mitte ihrer Hülle spiegeln. Commit."""
+    so = state.sel_objs()
+    b = sel_bbox(state, so)
+    if not b:
+        return False
+    pv = ref_point(b, 4)
+    for o in so:
+        flip_obj(o, vert, pv)
+    state.commit()
+    return True
+
+
+def move_sel_to(state: AppState, axis: str, v: float, rp: dict, objs: list | None = None) -> None:
+    """Felder X/Y: Auswahl so verschieben, dass der Bezugspunkt rp auf v liegt. Commit."""
+    for o in (state.sel_objs() if objs is None else objs):
+        o[axis] += v - rp[axis]
+    state.commit()
+
+
+def snapshot_objs(objs: list) -> list:
+    return [clone(o) for o in objs]
+
+
+def restore_snap(objs: list, snap: list) -> None:
+    """Objekte an Ort und Stelle auf den Schnappschuss zurücksetzen (Identität der dicts bleibt)."""
+    for o, s in zip(objs, snap):
+        o.clear()
+        o.update(clone(s))
+
+
+def rot_handle_sel(b: dict, px: float) -> dict:
+    """Drehgriff über der (gepolsterten) Auswahlhülle b."""
+    return {'x': (b['x0'] + b['x1']) / 2, 'y': b['y0'] - 1.5 * px - 22 * px}
+
+
+def cmd_flip_h(state: AppState) -> None:
+    """Menü/Knopf „Horizontal spiegeln“: gewähltes Teil (Direktauswahl) oder ganze Auswahl. Commit."""
+    sc = state.sel_child()
+    if sc:
+        transform_item(state, sc['item'], 'flip')
+    else:
+        flip_sel(state, False)
+
+
+def cmd_flip_v(state: AppState) -> None:
+    flip_sel(state, True)
+
+
+def cmd_rotate(state: AppState, deg: float) -> None:
+    """Menü/Knopf „15° drehen“: gewähltes Teil oder ganze Auswahl. Commit."""
+    sc = state.sel_child()
+    if sc:
+        transform_item(state, sc['item'], 'rot', deg)
+    else:
+        rotate_sel(state, deg)
+
+
+def replace_image(state: AppState, it: dict, c: dict, info: dict) -> str:
+    """Überarbeitete Fassung an gleicher Stelle (replaceImage im JS): info = imaging.import_image-Ergebnis. Mitte,
+    Drehung, Spiegelung, Deckkraft, Rolle und Ebene bleiben; Größe aus der dpi (>= 150), sonst gleiche Breite mit
+    dem neuen Seitenverhältnis. Commit (ein Verlaufsschritt). Liefert die Meldung."""
+    aid = uid()
+    while aid in state.assets:
+        aid = uid()
+    state.assets[aid] = Asset(info['data_url'], info['width'], info['height'])
+    cx, cy = c['x'] + c['w'] / 2, c['y'] + c['h'] / 2
+    dpi = info.get('dpi') if info.get('dpi_trusted') else None
+    w = info['width'] / dpi * 25.4 if dpi else c['w']
+    hh = w * info['height'] / info['width']
+    name = info.get('name') or ''
+    c['asset'] = aid
+    c['w'] = w
+    c['h'] = hh
+    c['x'] = cx - w / 2
+    c['y'] = cy - hh / 2
+    c['name'] = name
+    state.commit()
+    return I18N.t('„{name}“ ersetzt das Bild an gleicher Stelle ({w} × {h} mm).', {'name': name, 'w': dec_ui(w, 0), 'h': dec_ui(hh, 0)})
+
+
 def build_vessel(state: AppState, it: dict) -> str:
     """Gefäß ergänzen: Mittelachse, Randlinie und gespiegelte Außenkontur aus Profil + Durchmesser (cm).
     Liefert die Erfolgsmeldung, wirft ValueError(deutsche Meldung) bei fehlendem Ø oder Profil. Commit."""
@@ -2355,6 +2563,8 @@ def normalize_doc(doc: dict) -> dict:
             if not isinstance(o, dict) or o.get('type') not in ('item', 'text') or not (_is_num(o.get('x')) and _is_num(o.get('y'))):
                 continue
             o.setdefault('id', uid())
+            if 'rot' in o and not _is_num(o['rot']):
+                del o['rot']
             if o['type'] == 'item':
                 if not isinstance(o.get('ch'), list):
                     continue

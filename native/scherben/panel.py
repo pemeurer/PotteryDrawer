@@ -65,6 +65,11 @@ QFrame#layer[drop="true"] {{ border-top: 2px solid #1f7ae0; }}
 QLabel#layerName[off="true"] {{ color: #b3aea6; text-decoration: line-through; }}
 QFrame#layer[sub="true"] QLabel#layerName {{ font-size: 12px; }}
 QComboBox#msel {{ font-size: 12px; }}
+QFrame#refgrid {{ border: 1px solid {LINE}; border-radius: 5px; background: #ffffff; }}
+QPushButton#refpt {{ border: 1px solid #aaaaaa; border-radius: 2px; background: #ffffff; padding: 0; }}
+QPushButton#refpt:checked {{ background: {M.SEL_COLOR}; border-color: {M.SEL_COLOR}; }}
+QLabel#xlab {{ color: #4b463f; font-size: 12px; }}
+QLineEdit#xin {{ font-size: 12px; padding: 1px 4px; }}
 """
 TAB_H = 34
 
@@ -224,6 +229,47 @@ class Slider(QSlider):
 
     def wheelEvent(self, e):
         e.ignore()
+
+
+def dim_label(key: str) -> str:
+    """Beschriftung für 'B' (Breite) bzw. 'H' (Höhe) in der Box „Transformieren“. Die Übersetzungen sind so
+    gewählt, dass sie nie mit den Koordinaten „X“/„Y“ verwechselbar sind (z. B. el Πλ/Υψ, tr Gen/Yük)."""
+    return t('B') if key == 'B' else t('H')
+
+
+class NumField(QLineEdit):
+    """Zahlenfeld der Box „Transformieren“ (wie numIn im JS): Komma oder Punkt, ↑/↓ = Schritt (⇧ × 10),
+    übernommen bei Änderung (Enter/Verlassen bzw. Pfeiltaste)."""
+
+    def __init__(self, val: float, apply: Callable[[float], None], step: float, tip: str = '', parent=None):
+        super().__init__(M.dec_ui(val, 2), parent)
+        self.setObjectName('xin')
+        self._val, self._apply, self._step = val, apply, step
+        self._last = self.text()
+        if tip:
+            self.setToolTip(tip)
+        self.setFixedHeight(24)
+        self.setMinimumWidth(40)
+        self.editingFinished.connect(self._changed)
+
+    def _changed(self) -> None:
+        if self.text() == self._last:            # wie das change-Ereignis: nur nach einer Änderung
+            return
+        self._last = self.text()
+        v = M.num(self.text(), None)
+        if v is not None and isinstance(v, (int, float)) and v == v:
+            self._apply(v)
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+            cur = M.num(self.text(), self._val)
+            cur = self._val if cur is None else cur
+            d = (1 if e.key() == Qt.Key.Key_Up else -1) * self._step * (10 if e.modifiers() & Qt.KeyboardModifier.ShiftModifier else 1)
+            self.setText(M.dec_ui(cur + d, 2))
+            self._changed()
+            e.accept()
+            return
+        super().keyPressEvent(e)
 
 
 class TextArea(QPlainTextEdit):
@@ -566,7 +612,35 @@ class Panel(QScrollArea):
         key = self.panel_key()
         if force or key != self._key:
             self._key = key
+            keep = self._focused_xf()
             self._build()
+            self._restore_xf_focus(keep)
+
+    def _focused_xf(self):
+        """Schlüssel, Cursorposition und Vollauswahl des fokussierten Felds der Box „Transformieren“ (oder None).
+        Beim Neuaufbau werden alle Felder ersetzt – ohne das landete der Fokus auf der Zeichenfläche, und ein
+        zweites ↑/↓ würde die Auswahl verschieben statt den Wert weiter zu ändern (bzw. Tab erreichte Y nie)."""
+        fw = QApplication.focusWidget()
+        if fw is None:
+            return None
+        for k, v in self.fields.items():
+            if k.startswith('xf_') and v is fw and isinstance(v, QLineEdit):
+                full = v.hasSelectedText() and v.selectedText() == v.text()
+                return k, v.cursorPosition(), full
+        return None
+
+    def _restore_xf_focus(self, keep) -> None:
+        if not keep:
+            return
+        k, pos, full = keep
+        f = self.fields.get(k)
+        if not isinstance(f, QLineEdit):
+            return
+        f.setFocus(Qt.FocusReason.OtherFocusReason)
+        if full:
+            f.selectAll()
+        else:
+            f.setCursorPosition(min(pos, len(f.text())))
 
     def request_refresh(self, force: bool = False) -> None:
         """Wie refresh(), aber verzögert und zusammengefasst (sicher aus Signal-Handlern heraus)."""
@@ -823,6 +897,9 @@ class Panel(QScrollArea):
             lay.addWidget(self._build_layers())
         else:
             lay.addWidget(self._build_style())
+            s = self.state
+            if s.tool == 'select' and s.sel_objs() and not s.sel_child():
+                lay.addWidget(self._build_transform(s.sel_objs()))
             lay.addWidget(self._build_selection())
             lay.addWidget(self._build_page())
             lay.addWidget(self._build_plate_style())
@@ -951,10 +1028,154 @@ class Panel(QScrollArea):
         return msg
 
     def _transform(self, kind: str, deg: float = 0) -> None:
-        it = self.state.sel_item()
-        if it:
-            M.transform_item(self.state, it, kind, deg)
+        """Knöpfe ⇋ / ↺ 15° / ↻ 15° des Fundes (wie cmds.flipH/rotL/rotR): gewähltes Teil oder ganze Auswahl."""
+        if not self.state.sel_objs():
+            return
+        if kind == 'flip':
+            M.cmd_flip_h(self.state)
+        else:
+            M.cmd_rotate(self.state, deg)
+        self._commit(True)
+
+    def _ask_angle_item(self, it: dict) -> None:
+        a = M.num(self.prompt_text(t('Drehung'), t('Drehen um (Grad, im Uhrzeigersinn):'), '90'), 0)
+        if a:
+            M.transform_item(self.state, it, 'rot', a)
             self._commit(True)
+
+    # --- Transformieren (nur Auswahlwerkzeug, Objekte gewählt, kein Teil)
+    def set_ref_pt(self, i: int) -> None:
+        """Bezugspunkt 0…8 wählen (wird in den Einstellungen gemerkt, wie localStorage 'pd.refPt')."""
+        self.state.ref_pt = int(i)
+        try:
+            from PySide6.QtCore import QSettings
+            QSettings().setValue('refPt', int(i))
+        except Exception:
+            pass
+        self.canvas.refresh()
+        self.request_refresh(True)
+
+    def _xf(self, fn: Callable[[], None]) -> None:
+        """Transformation ausführen (Commit im Modell) und Zeichenfläche + Leiste abgleichen."""
+        self._mute += 1
+        try:
+            fn()
+            self.canvas.commit()
+        finally:
+            self._mute -= 1
+        self.request_refresh(True)
+
+    def _build_transform(self, objs: list) -> QWidget:
+        s = self.state
+        b = M.sel_bbox(s, objs)
+        fr, lay = self._section()
+        lay.addWidget(self._h4(t('Transformieren')))
+        grid = QFrame()
+        grid.setObjectName('refgrid')
+        grid.setToolTip(t('Bezugspunkt für Position, Größe und Drehung'))
+        from PySide6.QtWidgets import QGridLayout
+        gl = QGridLayout(grid)
+        gl.setContentsMargins(5, 5, 5, 5)
+        gl.setSpacing(4)
+        cur_ref = M.REF_PT_DEFAULT if s.ref_pt is None else s.ref_pt
+        ref_btns = []
+        for i in range(9):
+            rb = QPushButton()
+            rb.setObjectName('refpt')
+            rb.setCheckable(True)
+            rb.setChecked(i == cur_ref)
+            rb.setFixedSize(14, 14)
+            rb.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            rb.setCursor(Qt.CursorShape.PointingHandCursor)
+            rb.clicked.connect(lambda _=False, i=i: self.set_ref_pt(i))
+            gl.addWidget(rb, i // 3, i % 3)
+            ref_btns.append(rb)
+        grid.setFixedSize(grid.sizeHint())
+        rp = M.ref_point(b, None, s)
+        W, H = b['x1'] - b['x0'], b['y1'] - b['y0']
+        one = objs[0] if len(objs) == 1 else None
+        cur = (one.get('rot') or 0) if one else 0
+
+        def ap_x(v):
+            self._xf(lambda: M.move_sel_to(s, 'x', v, rp, objs))
+
+        def ap_y(v):
+            self._xf(lambda: M.move_sel_to(s, 'y', v, rp, objs))
+
+        def ap_w(v):
+            if v > 0 and W > 0:
+                self._xf(lambda: M.scale_sel(s, v / W, rp))
+
+        def ap_h(v):
+            if v > 0 and H > 0:
+                self._xf(lambda: M.scale_sel(s, v / H, rp))
+
+        def ap_a(v):
+            d = v - cur if one else v
+            if d:
+                self._xf(lambda: M.rotate_sel(s, d, rp))
+        x_in = NumField(rp['x'], ap_x, 0.5)
+        y_in = NumField(rp['y'], ap_y, 0.5)
+        w_in = NumField(W, ap_w, 0.5, t('Proportional: Höhe und Maßstab ändern sich mit'))
+        h_in = NumField(H, ap_h, 0.5, t('Proportional: Breite und Maßstab ändern sich mit'))
+        a_in = NumField(cur, ap_a, 1, t('Drehwinkel gegenüber dem Ausgangszustand (gegen den Uhrzeigersinn negativ)') if one
+                        else t('Alle ausgewählten Objekte um diesen Winkel drehen'))
+        for f in (x_in, y_in, w_in, h_in, a_in):
+            f.installEventFilter(self)
+
+        def cell(label, field, unit):
+            w = QWidget()
+            hl = QHBoxLayout(w)
+            hl.setContentsMargins(0, 0, 0, 0)
+            hl.setSpacing(4)
+            hl.addWidget(_label(label, 'xlab'))
+            hl.addWidget(field, 1)
+            hl.addWidget(_label(unit, 'unit'))
+            return w
+        fields = QWidget()
+        from PySide6.QtWidgets import QGridLayout as _QGL
+        fg = _QGL(fields)
+        fg.setContentsMargins(0, 0, 0, 0)
+        fg.setHorizontalSpacing(8)
+        fg.setVerticalSpacing(4)
+        fg.addWidget(cell('X', x_in, 'mm'), 0, 0)
+        fg.addWidget(cell('Y', y_in, 'mm'), 0, 1)
+        fg.addWidget(cell(dim_label('B'), w_in, 'mm'), 1, 0)
+        fg.addWidget(cell(dim_label('H'), h_in, 'mm'), 1, 1)
+        fg.addWidget(cell(t('Winkel') if one else t('Drehen um'), a_in, '°'), 2, 0, 1, 2)
+        row1 = QWidget()
+        rl = QHBoxLayout(row1)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.setSpacing(10)
+        rl.addWidget(grid, 0, Qt.AlignmentFlag.AlignTop)
+        rl.addWidget(fields, 1)
+        lay.addWidget(row1)
+        btns = {
+            'rotL90': self._btn('↺ 90°', lambda: self._xf(lambda: M.rotate_sel(s, -90)), t('90° gegen den Uhrzeigersinn')),
+            'rotR90': self._btn('↻ 90°', lambda: self._xf(lambda: M.rotate_sel(s, 90)), t('90° im Uhrzeigersinn')),
+            'rotL15': self._btn('↺ 15°', lambda: self._xf(lambda: M.rotate_sel(s, -15)), t('15° gegen den Uhrzeigersinn (Strg+←)')),
+            'rotR15': self._btn('↻ 15°', lambda: self._xf(lambda: M.rotate_sel(s, 15)), t('15° im Uhrzeigersinn (Strg+→)')),
+            'flipH': self._btn('⇋', lambda: self._xf(lambda: M.flip_sel(s, False)), t('Horizontal spiegeln')),
+            'flipV': self._btn('⇵', lambda: self._xf(lambda: M.flip_sel(s, True)), t('Vertikal spiegeln')),
+            'smaller': self._btn('− 10 %', lambda: self._xf(lambda: M.scale_sel(s, 1 / 1.1)), t('Verkleinern (Strg+↓)')),
+            'bigger': self._btn('+ 10 %', lambda: self._xf(lambda: M.scale_sel(s, 1.1)), t('Vergrößern (Strg+↑)')),
+        }
+        lay.addWidget(self._btnrow(*btns.values()))
+        if one and one.get('type') == 'item':
+            sh = _label(t('Maßstab {s} – Größe ändern passt den Maßstab an.', s=one.get('scale')), 'hint', True)
+            self.fields['xf_scale_hint'] = sh
+            lay.addWidget(sh)
+        usage = _label(t('Ecken ziehen = Größe · runder Griff = drehen (⇧ 15°) · Strg/⇧+Klick = Auswahl ergänzen · '
+                         'Strg+←/→ drehen · Strg+↑/↓ Größe'), 'hint', True)
+        # ⇧ fehlt in Segoe UI (winzige Ersatzglyphe): wie im Hilfe-Dialog aus einer Schrift, die es lesbar zeichnet
+        usage.setTextFormat(Qt.TextFormat.RichText)
+        usage.setText(usage.text().replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace(
+            '⇧', "<span style=\"font-family:'Cambria Math','Lucida Sans Unicode','Segoe UI'\">⇧</span>"))
+        self.fields['xf_usage'] = usage
+        lay.addWidget(usage)
+        self.fields.update({'xf_x': x_in, 'xf_y': y_in, 'xf_w': w_in, 'xf_h': h_in, 'xf_angle': a_in,
+                            'xf_ref': ref_btns, 'xf_buttons': btns, 'xf_section': fr})
+        return fr
 
     def _ask_angle(self) -> None:
         a = M.num(self.prompt_text(t('Drehung'), t('Drehen um (Grad, im Uhrzeigersinn):'), '90'), 0)
@@ -1095,7 +1316,7 @@ class Panel(QScrollArea):
         lay.addWidget(self._btnrow(self._btn('⇋ ' + t('Spiegeln'), lambda: self._transform('flip')),
                                    self._btn('↺ 15°', lambda: self._transform('rot', -15)),
                                    self._btn('↻ 15°', lambda: self._transform('rot', 15)),
-                                   self._btn(t('Winkel …'), self._ask_angle), reset))
+                                   self._btn(t('Winkel …'), lambda: self._ask_angle_item(it)), reset))
         lay.addSpacing(7)
         lay.addWidget(self._h4(t('Gefäß ergänzen')))
         dia = self._line(M.de(it['dia'], 1) if it.get('dia') is not None else '', lambda v: it.__setitem__('dia', M.num(v, None)),
@@ -1160,6 +1381,8 @@ class Panel(QScrollArea):
             self._commit(True)
         b1 = self._btn(t('Kalibrieren …'), calibrate, t('Maßstab über eine bekannte Strecke festlegen'))
         b2 = self._btn(t('Ausrichten (A)'), align, t('Bild innerhalb des Fundes verschieben, drehen, skalieren'))
+        b_rep = self._btn(t('Ersetzen …'), lambda: self.pick_replacement(it, c),
+                          t('Überarbeitete Fassung laden – Position, Drehung und Ebene bleiben erhalten'))
         b3 = self._btn(t('Entfernen'), remove)
         for lb, ws in ((t('Verwendung'), (role,)), (t('Deckkraft'), (opacity,)), (t('Breite (Orig.)'), (width, 'mm')), (t('Drehung'), (rot, '°'))):
             r = self._row(lb, *ws)
@@ -1167,13 +1390,52 @@ class Panel(QScrollArea):
             lab.setFixedWidth(78)
             lab.setWordWrap(lab.fontMetrics().horizontalAdvance(lb) > 78)
             bl.addWidget(r)
-        bl.addWidget(self._btnrow(b1, b2, b3))
-        self.image_rows.append({'role': role, 'opacity': opacity, 'width': width, 'rot': rot, 'calibrate': b1, 'align': b2, 'remove': b3})
+        bl.addWidget(self._btnrow(b1, b2, b_rep, b3))
+        self.image_rows.append({'role': role, 'opacity': opacity, 'width': width, 'rot': rot, 'calibrate': b1, 'align': b2,
+                                'replace': b_rep, 'remove': b3})
         wrap = QWidget()
         wl = QVBoxLayout(wrap)
         wl.setContentsMargins(0, 4, 0, 0)
         wl.addWidget(box)
         return wrap
+
+    def pick_replacement(self, it: dict, c: dict) -> None:
+        """Knopf „Ersetzen …“: Datei wählen, dann replace_image()."""
+        from PySide6.QtWidgets import QFileDialog
+        win = self.window()
+        start = win._start_dir() if hasattr(win, '_start_dir') else ''
+        try:
+            from .mainwindow import image_filter
+            filt = image_filter()
+        except Exception:
+            filt = ''
+        path, _f = QFileDialog.getOpenFileName(win, bare(t('Ersetzen …')), start, filt)
+        if path:
+            if hasattr(win, '_remember_dir'):
+                win._remember_dir(path)
+            self.replace_image(it, c, path)
+
+    def replace_image(self, it: dict, c: dict, path: str) -> str:
+        """Bild c des Fundes it durch die Datei path ersetzen (Mitte, Drehung, Spiegelung, Deckkraft, Rolle und Ebene
+        bleiben; ein Verlaufsschritt). Liefert die Meldung (auch als Toast)."""
+        import os
+        from . import imaging as IM
+        name = os.path.basename(path)
+        try:
+            info = IM.import_image(path)
+        except Exception as err:
+            msg = '„' + name + '“: ' + t(str(err) or 'Bild kann nicht gelesen werden')
+            self.toast.emit(msg, 6000)
+            return msg
+        self._mute += 1
+        try:
+            msg = M.replace_image(self.state, it, c, info)
+            self.canvas.commit()
+        finally:
+            self._mute -= 1
+        self.request_refresh(True)
+        self.toast.emit(msg, 5000)
+        return msg
 
     def _build_text(self, lay: QVBoxLayout, to: dict) -> None:
         lay.addWidget(self._h4(t('Text')))

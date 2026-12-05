@@ -137,6 +137,7 @@ def help_html() -> str:
         (t('<kbd>Leertaste</kbd>+Ziehen') + ' / ' + k('H'), t('Ansicht verschieben'), _esc(t('Mausrad')) + ', ' + k('+') + ' / ' + k('−'),
          t('Zoomen')),
         (k(_key('Del')), t('Löschen'), _esc(t('Pfeiltasten')), t('0,1 mm schieben (⇧ = 1 mm)')),
+        (k(t('Strg+←/→')), t('Auswahl drehen (15°, ⇧ = 1°)'), k(t('Strg+↑/↓')), t('Auswahl vergrößern/verkleinern (10 %, ⇧ = 1 %)')),
         (k('M'), t('Messen (Länge, Abstand)'), '', ''),
         (k('S'), t('Einrasten an/aus (Alt beim Ziehen = frei)'), k('F1'), t('Kurzanleitung & Tastenkürzel')),
         (k('N'), t('Neuer Fund beginnen'), k('O'), t('Vorzeichnungen ein/aus')),
@@ -548,6 +549,11 @@ class MainWindow(QMainWindow):
         fresh = state is None
         self.state = state or M.AppState()
         self.state.snap = _setting_bool('snap', True)          # wie localStorage 'pd.snap' im Browser
+        try:                                                    # wie localStorage 'pd.refPt'
+            rp = int(QSettings().value('refPt', 4))
+        except (TypeError, ValueError):
+            rp = 4
+        self.state.ref_pt = rp if 0 <= rp <= 8 else 4
         if fresh and self.autosave_path:
             restored = self._load_autosave_into_state()
         if self.state.hidx < 0:
@@ -650,6 +656,7 @@ class MainWindow(QMainWindow):
         self.act_copy = A(N_('Kopieren'), self.cmd_copy, 'Ctrl+C')
         self.act_cut = A(N_('Ausschneiden'), self.cmd_cut, 'Ctrl+X')
         self.act_paste = A(N_('Einfügen'), self.cmd_paste, 'Ctrl+V')
+        self.act_paste_in_place = A(N_('An Originalposition einfügen'), self.cmd_paste_in_place, 'Ctrl+Shift+V')
         self.act_duplicate = A(N_('Duplizieren'), self.cmd_duplicate, 'Ctrl+D')
         self.act_delete = A(N_('Löschen'), self.cmd_delete)
         # Tastenname wie bei den echten Kürzeln von Qt benennen lassen (Entf/Del/Sil/Suppr …); Entf selbst behandelt
@@ -661,6 +668,7 @@ class MainWindow(QMainWindow):
         self.act_new_item = A(N_('Neuer Fund (leere Auswahl)'), self.cmd_new_item, hint='N')
         self.act_vessel = A(N_('Gefäß ergänzen (Achse & Spiegelung)…'), self.cmd_vessel)
         self.act_flip = A(N_('Horizontal spiegeln'), lambda: self.cmd_transform('flip'))
+        self.act_flip_v = A(N_('Vertikal spiegeln'), lambda: self.cmd_transform('flipV'))
         self.act_rot_l = A(N_('15° nach links drehen'), lambda: self.cmd_transform('rot', -15))
         self.act_rot_r = A(N_('15° nach rechts drehen'), lambda: self.cmd_transform('rot', 15))
         self.act_fit = A(N_('Ganze Tafel'), self.cmd_fit, 'Ctrl+0')
@@ -692,9 +700,10 @@ class MainWindow(QMainWindow):
             return m
         menu(N_('Datei'), self.act_new, self.act_open, self.act_save, self.act_save_as, None, self.act_import_vorlage, self.act_import_foto,
              None, self.act_export_svg, self.act_export_png, self.act_export_jpg, None, self.act_quit)
-        menu(N_('Bearbeiten'), self.act_undo, self.act_redo, None, self.act_copy, self.act_cut, self.act_paste, self.act_duplicate,
+        menu(N_('Bearbeiten'), self.act_undo, self.act_redo, None, self.act_copy, self.act_cut, self.act_paste, self.act_paste_in_place,
+             self.act_duplicate,
              self.act_delete, self.act_select_all, None, self.act_front, self.act_back)
-        menu(N_('Fund||Menü'), self.act_new_item, self.act_vessel, self.act_flip, self.act_rot_l, self.act_rot_r)
+        menu(N_('Fund||Menü'), self.act_new_item, self.act_vessel, self.act_flip, self.act_flip_v, self.act_rot_l, self.act_rot_r)
         menu(N_('Ansicht'), self.act_fit, self.act_zoom100, self.act_zoom_sel, None, self.act_snap, self.act_vorlagen)
         menu(N_('Hilfe'), self.act_help, self.act_about)
 
@@ -1630,6 +1639,17 @@ class MainWindow(QMainWindow):
             self.show_toast(msg)
         self._after(True)
 
+    def cmd_paste_in_place(self) -> None:
+        """Strg+Umschalt+V: an der Originalposition einfügen (auch auf einer anderen Tafel)."""
+        msg = M.paste_clipboard(self.state, 0)
+        if msg:
+            self.show_toast(msg)
+        self._after(True)
+
+    def replace_image(self, item: dict, child: dict, path: str) -> str:
+        """Bild child des Fundes item durch eine überarbeitete Fassung (Datei path) an gleicher Stelle ersetzen."""
+        return self.panel.replace_image(item, child, path)
+
     def cmd_duplicate(self) -> None:
         msg = M.duplicate(self.state)
         if msg:
@@ -1686,10 +1706,16 @@ class MainWindow(QMainWindow):
         self.build_vessel(dia)
 
     def cmd_transform(self, kind: str, deg: float = 0) -> None:
-        it = self.state.sel_item()
-        if it:
-            M.transform_item(self.state, it, kind, deg)
-            self._after(True)
+        """Fund-Menü: spiegeln/drehen wirkt auf das gewählte Teil (Direktauswahl) oder die ganze Auswahl."""
+        if not self.state.sel_objs():
+            return
+        if kind == 'flip':
+            M.cmd_flip_h(self.state)
+        elif kind == 'flipV':
+            M.cmd_flip_v(self.state)
+        else:
+            M.cmd_rotate(self.state, deg)
+        self._after(True)
 
     def cmd_fit(self) -> None:
         self.canvas.fit()

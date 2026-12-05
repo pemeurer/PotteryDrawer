@@ -39,11 +39,11 @@ CALIB_START = N_('Zwei Punkte anklicken, deren Abstand am Original bekannt ist (
 
 
 class _Ev:
-    """Kleine Hülle um ein Mausereignis (Bildschirmposition in Widget-px, Umschalt/Alt)."""
-    __slots__ = ('sx', 'sy', 'shift', 'alt')
+    """Kleine Hülle um ein Mausereignis (Bildschirmposition in Widget-px, Umschalt/Alt/Strg bzw. Cmd)."""
+    __slots__ = ('sx', 'sy', 'shift', 'alt', 'ctrl')
 
-    def __init__(self, sx: float, sy: float, shift: bool = False, alt: bool = False):
-        self.sx, self.sy, self.shift, self.alt = sx, sy, shift, alt
+    def __init__(self, sx: float, sy: float, shift: bool = False, alt: bool = False, ctrl: bool = False):
+        self.sx, self.sy, self.shift, self.alt, self.ctrl = sx, sy, shift, alt, ctrl
 
 
 def _hyp(a: dict, b: dict) -> float:
@@ -437,9 +437,30 @@ class Canvas(QWidget):
                 rect(b, [3, 3], 0.6)
             else:
                 rect(b)
-            if not drawing and not ch and len(st.sel['ids']) == 1 and o.get('type') == 'item':
-                for cx, cy in ((b['x0'], b['y0']), (b['x1'], b['y0']), (b['x1'], b['y1']), (b['x0'], b['y1'])):
-                    sq(S({'x': cx, 'y': cy}))
+        so = st.sel_objs()
+        if st.tool == 'select' and not ch and so:      # Auswahlrahmen: Eckgriffe, Drehgriff, Bezugspunkt
+            gb = M.sel_bbox(st, so)
+            gp = 1.5 / z
+            G2 = {'x0': gb['x0'] - gp, 'y0': gb['y0'] - gp, 'x1': gb['x1'] + gp, 'y1': gb['y1'] + gp}
+            if len(so) > 1:
+                rect(G2)
+            for cx, cy in ((G2['x0'], G2['y0']), (G2['x1'], G2['y0']), (G2['x1'], G2['y1']), (G2['x0'], G2['y1'])):
+                sq(S({'x': cx, 'y': cy}))
+            RH = M.rot_handle_sel(G2, self.px())
+            rh = S(RH)
+            handle(S({'x': RH['x'], 'y': G2['y0']}), rh, 4.5)
+            arc = QPainterPath()
+            arc.arcMoveTo(QRectF(rh.x() - 2.6, rh.y() - 2.6, 5.2, 5.2), 200)
+            arc.arcTo(QRectF(rh.x() - 2.6, rh.y() - 2.6, 5.2, 5.2), 200, -290)
+            p.setPen(QPen(sel, 0.9))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPath(arc)
+            rp = S(M.ref_point(gb, None, st))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(sel)
+            p.setOpacity(0.7)
+            p.drawEllipse(rp, 2.2, 2.2)
+            p.setOpacity(1.0)
         if ch:
             it, c = ch['item'], ch['ch']
             if c.get('t') == 'path':
@@ -650,29 +671,51 @@ class Canvas(QWidget):
     def _down_select(self, p, e):
         st, px = self.state, self.px()
         pg, it = st.page(), st.sel_item()
-        # 1) Eckgriffe: Maßstab ändern
-        if it and not st.sel.get('child'):
-            b = M.item_bbox(it, False)
-            cs = ((b['x0'], b['y0'], b['x1'], b['y1']), (b['x1'], b['y0'], b['x0'], b['y1']),
-                  (b['x1'], b['y1'], b['x0'], b['y0']), (b['x0'], b['y1'], b['x1'], b['y0']))
+        # 1) Auswahlrahmen: Drehgriff und Eckgriffe (Größe) – für ein oder mehrere Objekte
+        so = st.sel_objs()
+        if so and not st.sel.get('child'):
+            gb0 = M.sel_bbox(st, so)
+            pd = 1.5 * px
+            b = {'x0': gb0['x0'] - pd, 'y0': gb0['y0'] - pd, 'x1': gb0['x1'] + pd, 'y1': gb0['y1'] + pd}
+            if M.near(p, M.rot_handle_sel(b, px), 8, px):
+                pvr = M.ref_point(gb0, 4)
+                snap_r = M.snapshot_objs(so)
+                a0 = math.atan2(p['y'] - pvr['y'], p['x'] - pvr['x'])
+
+                def move_rot(q, ev):
+                    deg = (math.atan2(q['y'] - pvr['y'], q['x'] - pvr['x']) - a0) * 180 / math.pi
+                    deg = G.js_round(deg / 15) * 15 if ev.shift else G.js_round(deg * 10) / 10
+                    M.restore_snap(so, snap_r)
+                    for o in so:
+                        M.rotate_obj(o, deg, pvr)
+                    self._hint_override = t('Drehen um {deg}°  (⇧ = 15°-Schritte)', deg=M.dec_ui(M.norm_deg(deg), 1))
+                return self._start_drag(move_rot, lambda _q, _e: self.commit())
+            cs = ((b['x0'], b['y0'], gb0['x1'], gb0['y1']), (b['x1'], b['y0'], gb0['x0'], gb0['y1']),
+                  (b['x1'], b['y1'], gb0['x0'], gb0['y0']), (b['x0'], b['y1'], gb0['x1'], gb0['y0']))
             for c in cs:
                 if M.near(p, {'x': c[0], 'y': c[1]}, 8, px):
                     opp = {'x': c[2], 'y': c[3]}
-                    s0, lo = M.isc(it), M.to_local(it, opp)
+                    snap_s = M.snapshot_objs(so)
                     d0 = math.hypot(c[0] - opp['x'], c[1] - opp['y']) or 1
+                    s0 = M.isc(it) if it else 1
 
-                    def move(q, ev, it=it, opp=opp, s0=s0, lo=lo, d0=d0):
-                        s = max(0.01, s0 * _hyp(q, opp) / d0)
-                        if not ev.alt:
+                    def move(q, ev, opp=opp, snap_s=snap_s, d0=d0, s0=s0):
+                        f = max(0.01, _hyp(q, opp) / d0)
+                        if it and not ev.alt:
+                            sc = s0 * f
                             for k in M.SCALES:
                                 val = M.parse_scale(k)
-                                if abs(s / val - 1) < 0.035:
-                                    s = val
-                        it['scale'] = M.fmt_scale(s)
-                        s = M.isc(it)
-                        it['x'] = opp['x'] - lo['x'] * s
-                        it['y'] = opp['y'] - lo['y'] * s
-                        self._hint_override = t('Maßstab {s}  (Alt = ohne Einrasten)', s=it['scale'])
+                                if abs(sc / val - 1) < 0.035:
+                                    sc = val
+                            f = sc / s0
+                        M.restore_snap(so, snap_s)
+                        for o in so:
+                            M.scale_obj(o, f, opp)
+                        if it:
+                            it['scale'] = M.fmt_scale(s0 * f)
+                            self._hint_override = t('Maßstab {s}  (Alt = ohne Einrasten)', s=it['scale'])
+                        else:
+                            self._hint_override = t('Größe {p} %', p=M.dec_ui(f * 100, 1))
                     return self._start_drag(move, lambda _q, _e: self.commit())
         # 2a) senkrechte Trennlinien
         LV = M.layout(pg)
@@ -707,11 +750,13 @@ class Canvas(QWidget):
         if o:
             on_label = M.on_label(st, o, p, px)
             ids = st.sel['ids']
-            if e.shift:
+            if e.shift or e.ctrl:                   # ⇧/Strg+Klick: zur Auswahl hinzufügen bzw. abwählen (ohne Ziehen)
                 if o['id'] in ids:
                     ids.remove(o['id'])
-                else:
-                    ids.append(o['id'])
+                    st.sel['child'] = None
+                    self.update()
+                    return
+                ids.append(o['id'])
             elif o['id'] not in ids:
                 st.sel['ids'] = [o['id']]
             st.sel['child'] = None
@@ -754,8 +799,8 @@ class Canvas(QWidget):
                 if d['moved']:
                     self.commit()
             return self._start_drag(move_objs, up_objs)
-        # 4) Rahmenauswahl
-        if not e.shift:
+        # 4) Rahmenauswahl (⇧/Strg = ergänzen)
+        if not e.shift and not e.ctrl:
             st.sel = M.empty_sel()
 
         def move_marquee(q, _ev):
@@ -1228,7 +1273,8 @@ class Canvas(QWidget):
     # ------------------------------------------------------------------ Zeiger-Ereignisse
     def _ev(self, e) -> _Ev:
         pos, mods = e.position(), e.modifiers()
-        return _Ev(pos.x(), pos.y(), bool(mods & Qt.KeyboardModifier.ShiftModifier), bool(mods & Qt.KeyboardModifier.AltModifier))
+        return _Ev(pos.x(), pos.y(), bool(mods & Qt.KeyboardModifier.ShiftModifier), bool(mods & Qt.KeyboardModifier.AltModifier),
+                   bool(mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.MetaModifier)))
 
     def _press(self, e) -> None:
         ev = self._ev(e)
@@ -1320,11 +1366,13 @@ class Canvas(QWidget):
     # ------------------------------------------------------------------ Tastatur
     def keyPressEvent(self, e) -> None:
         mods = e.modifiers()
-        if mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.MetaModifier):
-            return e.ignore()                       # Strg-Kürzel gehören dem Hauptfenster
         key, st = e.key(), self.state
         K = Qt.Key
         shift = bool(mods & Qt.KeyboardModifier.ShiftModifier)
+        if mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.MetaModifier):
+            if key in (K.Key_Left, K.Key_Right, K.Key_Up, K.Key_Down) and st.sel_objs() and not st.sel_child():
+                return self.transform_key(key, shift)
+            return e.ignore()                       # übrige Strg-Kürzel gehören dem Hauptfenster
         if key == K.Key_Backspace:
             return self.undo()
         if key == K.Key_Delete:
@@ -1396,6 +1444,16 @@ class Canvas(QWidget):
             self._apply_cursor()
         super().focusOutEvent(e)
 
+    def transform_key(self, key, shift: bool = False) -> None:
+        """Strg+←/→: Auswahl um ∓15° drehen (⇧ 1°); Strg+↑/↓: vergrößern/verkleinern um 10 % (⇧ 1 %)."""
+        K = Qt.Key
+        with self._op():
+            if key in (K.Key_Left, K.Key_Right):
+                M.rotate_sel(self.state, (-1 if key == K.Key_Left else 1) * (1 if shift else 15))
+            else:
+                M.scale_sel(self.state, (1.01 if shift else 1.1) if key == K.Key_Up else (1 / 1.01 if shift else 1 / 1.1))
+            self._doc_flag = True
+
     def _nudge(self, key, d: float) -> None:
         K = Qt.Key
         dx = -d if key == K.Key_Left else d if key == K.Key_Right else 0
@@ -1417,7 +1475,7 @@ class Canvas(QWidget):
             for o in st.sel_objs():
                 o['x'] += dx
                 o['y'] += dy
-        self.commit(True)
+        self.commit(st.tool == 'direct')            # Leiste (Transformieren: X/Y) neu aufbauen, außer bei der Direktauswahl
 
     # ------------------------------------------------------------------ Drag & Drop
     @staticmethod

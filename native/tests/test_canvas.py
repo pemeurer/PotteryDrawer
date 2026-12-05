@@ -349,12 +349,15 @@ def test_scale_corner():
     assert close(bb['x0'], 40, 1e-6) and close(bb['y0'], 60, 1e-6) and close(bb['x1'], 85, 1e-6) and close(bb['y1'], 90, 1e-6)
     assert cv.log['hint'][-1] == M.HINTS['select']
     # Alt = ohne Einrasten; Ecke oben links, feste Ecke unten rechts
-    press(cv, 40, 60)
-    move(cv, 85 - 45 * 1.03, 90 - 30 * 1.03, ALT)
-    release(cv, 85 - 45 * 1.03, 90 - 30 * 1.03, ALT)
+    # (der Eckgriff sitzt wie im JS am um 1,5 px gepolsterten Auswahlrahmen)
+    pd = 1.5 * cv.px()
+    press(cv, 40 - pd, 60 - pd)
+    move(cv, 85 - (45 + pd) * 1.03, 90 - (30 + pd) * 1.03, ALT)
+    release(cv, 85 - (45 + pd) * 1.03, 90 - (30 + pd) * 1.03, ALT)
     assert a['scale'] not in M.SCALES and close(M.isc(a), 0.515, 0.003), a['scale']
     bb = M.item_bbox(a, False)
-    assert close(bb['x1'], 85, 1e-6) and close(bb['y1'], 90, 1e-6)
+    # wie scaleObj im JS: Position exakt um den Faktor, Maßstab als Text auf 2 Stellen gerundet -> feste Ecke bis ~0,1 mm
+    assert close(bb['x1'], 85, 0.1) and close(bb['y1'], 90, 0.1)
     assert len(st.history) == 4
     print('ok scale corner')
 

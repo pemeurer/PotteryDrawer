@@ -55,7 +55,7 @@
     sel: { ids: [], child: null, anchors: [] },
     view: { x: -20, y: -10, z: 3 },
     style: { stroke: INK, width: 0.5, fill: 'none', dash: 'solid' },
-    showVorlagen: true, snap: localStorage.getItem('pd.snap') !== '0', guides: null, smooth: 1.5, tab: 'props', open: {},
+    showVorlagen: true, refPt: (function () { try { var v = parseInt(localStorage.getItem('pd.refPt'), 10); return v >= 0 && v <= 8 ? v : 4; } catch (e) { return 4; } })(), snap: localStorage.getItem('pd.snap') !== '0', guides: null, smooth: 1.5, tab: 'props', open: {},
     pen: null, free: null, marquee: null, calib: null, drag: null, cursor: null, space: false
   };
   var assets = {};           // id -> {dataUrl, url, w, h}
@@ -154,7 +154,12 @@
   function objBBox(o) {
     if (o.type === 'item') return itemBBox(o, false);
     var e = els[o.id];
-    if (e) { try { var b = e.g.getBBox(); return { x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height }; } catch (err) { /* nicht sichtbar */ } }
+    if (e) { try {
+      var b = e.g.getBBox(), bb = { x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height };
+      if (!o.rot) return bb;
+      var a = o.rot * Math.PI / 180, co = Math.cos(a), si = Math.sin(a);          // gedrehter Text: Hülle der gedrehten Ecken
+      return G.polyBBox([[bb.x0, bb.y0], [bb.x1, bb.y0], [bb.x1, bb.y1], [bb.x0, bb.y1]].map(function (q) { var dx = q[0] - o.x, dy = q[1] - o.y; return { x: o.x + dx * co - dy * si, y: o.y + dx * si + dy * co }; }));
+    } catch (err) { /* nicht sichtbar */ } }
     return { x0: o.x, y0: o.y - 3, x1: o.x + 10, y1: o.y };
   }
   function labelText(item) {
@@ -419,7 +424,7 @@
   function textMarkup(o) {
     var lines = String(o.text || '').split('\n'), fs = (o.size || 7) * PT;
     var a = ' x="' + r3(o.x) + '" y="' + r3(o.y) + '" font-size="' + r3(fs) + '"' + fontAttr(o.font) + ' fill="' + (o.color || INK) + '"' +
-      (o.bold ? ' font-weight="bold"' : '') + (o.italic ? ' font-style="italic"' : '') + (o.align && o.align !== 'start' ? ' text-anchor="' + o.align + '"' : '') + op(o) + ' xml:space="preserve"';
+      (o.bold ? ' font-weight="bold"' : '') + (o.italic ? ' font-style="italic"' : '') + (o.align && o.align !== 'start' ? ' text-anchor="' + o.align + '"' : '') + op(o) + (o.rot ? ' transform="rotate(' + r3(o.rot) + ' ' + r3(o.x) + ' ' + r3(o.y) + ')"' : '') + ' xml:space="preserve"';
     if (lines.length === 1) return '<text' + a + '>' + esc(lines[0]) + '</text>';
     return '<text' + a + '>' + lines.map(function (l, i) { return '<tspan x="' + r3(o.x) + '" dy="' + (i ? r3(fs * 1.2) : 0) + '">' + esc(l || ' ') + '</tspan>'; }).join('') + '</text>';
   }
@@ -493,9 +498,16 @@
       b = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
       var drawing = S.tool !== 'select';
       m += rect(b, drawing || ch ? 'stroke-dasharray="' + 3 * u + ' ' + 3 * u + '" opacity=".6"' : '');
-      if (!drawing && !ch && S.sel.ids.length === 1 && o.type === 'item')
-        [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].forEach(function (c) { m += sq({ x: c[0], y: c[1] }); });
     });
+    if (S.tool === 'select' && !ch && selObjs().length) {
+      var gb = selBBox(), gp = 1.5 * u, G2 = { x0: gb.x0 - gp, y0: gb.y0 - gp, x1: gb.x1 + gp, y1: gb.y1 + gp };
+      if (selObjs().length > 1) m += rect(G2);
+      [[G2.x0, G2.y0], [G2.x1, G2.y0], [G2.x1, G2.y1], [G2.x0, G2.y1]].forEach(function (c) { m += sq({ x: c[0], y: c[1] }); });
+      var RH = rotHandleSel(G2);
+      m += '<line x1="' + RH.x + '" y1="' + G2.y0 + '" x2="' + RH.x + '" y2="' + RH.y + '" stroke="' + SEL + '" stroke-width="' + u + '"/><circle cx="' + RH.x + '" cy="' + RH.y + '" r="' + 4.5 * u + '" fill="#fff" stroke="' + SEL + '" stroke-width="' + u + '"/>' +
+        '<path d="M' + (RH.x - 2.4 * u) + ' ' + (RH.y + 0.8 * u) + 'a2.6 2.6 0 1 1 1.2 1.6" fill="none" stroke="' + SEL + '" stroke-width="' + 0.9 * u + '"/>';
+      var rp = refPoint(gb); m += '<circle cx="' + rp.x + '" cy="' + rp.y + '" r="' + 2.2 * u + '" fill="' + SEL + '" opacity=".7"/>';
+    }
     if (ch) {
       var it = ch.item, c = ch.ch;
       if (c.t === 'path') {
@@ -702,26 +714,45 @@
   }
   function blobToDataUrl(b) { return new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.onerror = rej; fr.readAsDataURL(b); }); }
   function loadImg(url) { return new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = function () { rej(new Error(t('Bild kann nicht gelesen werden'))); }; i.src = url; }); }
+  /* Bilddatei lesen (auch TIFF) und als Asset anlegen: {id, w, h, dpi} */
+  async function loadImageFile(f) {
+    var buf = await f.arrayBuffer(), type = PD.sniffImageType ? PD.sniffImageType(buf) : null, dpi = PD.readImageDpi ? PD.readImageDpi(buf) : null, blob = f;
+    if (type === 'tiff' || /\.tiff?$/i.test(f.name)) {
+      if (!PD.decodeTiff) throw new Error(t('TIFF-Unterstützung fehlt'));
+      toast(t('TIFF wird gelesen …'), 20000);
+      await new Promise(function (r) { setTimeout(r, 30); });
+      var tif = PD.decodeTiff(buf), cv = h('canvas', { width: tif.width, height: tif.height });
+      cv.getContext('2d').putImageData(new ImageData(tif.rgba, tif.width, tif.height), 0, 0);
+      blob = await new Promise(function (r) { cv.toBlob(r, 'image/png'); });
+      if (tif.dpiX) dpi = { dpiX: tif.dpiX, dpiY: tif.dpiY };
+    }
+    var dataUrl = await blobToDataUrl(blob), id = uid();
+    var probe = URL.createObjectURL(blob), im = await loadImg(probe); URL.revokeObjectURL(probe);
+    addAsset(id, dataUrl, blob, im.naturalWidth, im.naturalHeight); kvPut('asset:' + id, dataUrl);
+    return { id: id, w: im.naturalWidth, h: im.naturalHeight, dpi: dpi && dpi.dpiX >= 150 ? dpi.dpiX : null };
+  }
+  /* Überarbeitete Fassung an gleicher Stelle: Mitte, Drehung, Spiegelung, Deckkraft, Rolle und Ebene bleiben */
+  async function replaceImage(it, c, f) {
+    try {
+      var r = await loadImageFile(f), cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+      var w = r.dpi ? r.w / r.dpi * 25.4 : c.w, hh = w * r.h / r.w;
+      c.asset = r.id; c.w = w; c.h = hh; c.x = cx - w / 2; c.y = cy - hh / 2; c.name = f.name;
+      commit();
+      toast(t('„{name}“ ersetzt das Bild an gleicher Stelle ({w} × {h} mm).', { name: f.name, w: decUI(w, 0), h: decUI(hh, 0) }), 5000);
+    } catch (e) { toast('„' + f.name + '“: ' + e.message, 6000); }
+  }
+  var replaceTarget = null;
+  $('fileImg').addEventListener('change', function () {
+    if (replaceTarget && this.files[0]) { var rt = replaceTarget; replaceTarget = null; replaceImage(rt.it, rt.c, this.files[0]); this.value = ''; this.multiple = true; }
+  }, true);
   async function importFiles(files, role, at) {
     var n = 0, lastId = null;
     for (var k = 0; k < files.length; k++) {
       var f = files[k];
       try {
-        var buf = await f.arrayBuffer(), type = PD.sniffImageType ? PD.sniffImageType(buf) : null, dpi = PD.readImageDpi ? PD.readImageDpi(buf) : null, blob = f;
-        if (type === 'tiff' || /\.tiff?$/i.test(f.name)) {
-          if (!PD.decodeTiff) throw new Error(t('TIFF-Unterstützung fehlt'));
-          toast(t('TIFF wird gelesen …'), 20000);
-          await new Promise(function (r) { setTimeout(r, 30); });
-          var tif = PD.decodeTiff(buf), cv = h('canvas', { width: tif.width, height: tif.height });
-          cv.getContext('2d').putImageData(new ImageData(tif.rgba, tif.width, tif.height), 0, 0);
-          blob = await new Promise(function (r) { cv.toBlob(r, 'image/png'); });
-          if (tif.dpiX) dpi = { dpiX: tif.dpiX, dpiY: tif.dpiY };
-        }
-        var dataUrl = await blobToDataUrl(blob), id = uid();
-        var probe = URL.createObjectURL(blob), im = await loadImg(probe); URL.revokeObjectURL(probe);
-        addAsset(id, dataUrl, blob, im.naturalWidth, im.naturalHeight); kvPut('asset:' + id, dataUrl);
-        var pg = page(), s = parseScale(pg.scale), wReal, known = dpi && dpi.dpiX >= 150;
-        if (known) wReal = im.naturalWidth / dpi.dpiX * 25.4;
+        var li = await loadImageFile(f), id = li.id, im = { naturalWidth: li.w, naturalHeight: li.h };
+        var pg = page(), s = parseScale(pg.scale), wReal, known = !!li.dpi;
+        if (known) wReal = li.w / li.dpi * 25.4;
         else if (role === 'vorlage') {
           var d = num(prompt(t('„{name}“ enthält keine Scan-Auflösung.\nMit wie viel dpi wurde gescannt? (bestimmt die Originalgröße)', { name: f.name }), '300'), 300);
           wReal = im.naturalWidth / d * 25.4; known = true;
@@ -740,7 +771,7 @@
     if (lastId) { S.sel = { ids: [lastId], child: null, anchors: [] }; if (role === 'vorlage') { S.showVorlagen = true; setTool('pen'); } else setTool('select'); commit(); }
   }
   var pendingRole = 'vorlage';
-  $('fileImg').addEventListener('change', function () { importFiles(Array.from(this.files), pendingRole); this.value = ''; });
+  $('fileImg').addEventListener('change', function () { if (!this.files.length) return; importFiles(Array.from(this.files), pendingRole); this.value = ''; });
   $('fileProj').addEventListener('change', function () { if (this.files[0]) openProject(this.files[0]); this.value = ''; });
 
   /* ---------- Export ---------- */
@@ -850,19 +881,70 @@
     startDrag(function (p, ev) { S.view.x = vx - (ev.clientX - sx) / S.view.z; S.view.y = vy - (ev.clientY - sy) / S.view.z; applyView(); }, function () {});
   }
 
+  /* ---------- Transformieren: Auswahl drehen, skalieren, spiegeln, verschieben ---------- */
+  function normDeg(d) { d = ((d % 360) + 360) % 360; if (d > 180) d -= 360; return Math.round(d * 1000) / 1000; }
+  function selBBox(objs) { var b = null; (objs || selObjs()).forEach(function (o) { b = G.unionBBox(b, objBBox(o)); }); return b; }
+  function refPoint(b, idx) { var i = idx == null ? (S.refPt == null ? 4 : S.refPt) : idx; return { x: b.x0 + (b.x1 - b.x0) * (i % 3) / 2, y: b.y0 + (b.y1 - b.y0) * Math.floor(i / 3) / 2 }; }
+  /* f(x,y) in Seitenkoordinaten auf ein Objekt anwenden (nur Drehung/Spiegelung um einen Seitenpunkt) */
+  function rotateObj(o, deg, pv) {
+    var a = deg * Math.PI / 180, co = Math.cos(a), si = Math.sin(a);
+    if (o.type === 'item') {
+      var lp = toLocal(o, pv), f = function (x, y) { return { x: lp.x + (x - lp.x) * co - (y - lp.y) * si, y: lp.y + (x - lp.x) * si + (y - lp.y) * co }; };
+      o.ch.forEach(function (c) {
+        if (c.t === 'path') return G.mapPath(c, f);
+        var n = f(c.x + c.w / 2, c.y + c.h / 2); c.x = n.x - c.w / 2; c.y = n.y - c.h / 2; c.rot = normDeg((c.rot || 0) + deg);
+      });
+      o.rot = normDeg((o.rot || 0) + deg);
+    } else {
+      var dx = o.x - pv.x, dy = o.y - pv.y; o.x = pv.x + dx * co - dy * si; o.y = pv.y + dx * si + dy * co; o.rot = normDeg((o.rot || 0) + deg);
+    }
+  }
+  function scaleObj(o, f, pv) {
+    o.x = pv.x + (o.x - pv.x) * f; o.y = pv.y + (o.y - pv.y) * f;
+    if (o.type === 'item') { o.scale = fmtScale(isc(o) * f); if (o.label) { o.label.dx *= f; o.label.dy *= f; } }
+    else o.size = Math.max(1, Math.round((o.size || 7) * f * 100) / 100);
+  }
+  function flipObj(o, vert, pv) {
+    if (o.type === 'item') {
+      var lp = toLocal(o, pv), f = vert ? function (x, y) { return { x: x, y: 2 * lp.y - y }; } : function (x, y) { return { x: 2 * lp.x - x, y: y }; };
+      o.ch.forEach(function (c) {
+        if (c.t === 'path') return G.mapPath(c, f);
+        var n = f(c.x + c.w / 2, c.y + c.h / 2); c.x = n.x - c.w / 2; c.y = n.y - c.h / 2;
+        c.flip = !c.flip; c.rot = normDeg(vert ? 180 - (c.rot || 0) : -(c.rot || 0));
+      });
+      o.rot = normDeg(vert ? 180 - (o.rot || 0) : -(o.rot || 0));
+    } else if (vert) o.y = 2 * pv.y - o.y; else o.x = 2 * pv.x - o.x;
+  }
+  function rotateSel(deg, pv) { var so = selObjs(), b = selBBox(so); if (!b) return; pv = pv || refPoint(b); so.forEach(function (o) { rotateObj(o, deg, pv); }); commit(); }
+  function scaleSel(f, pv) { var so = selObjs(), b = selBBox(so); if (!b || !(f > 0)) return; pv = pv || refPoint(b); so.forEach(function (o) { scaleObj(o, f, pv); }); commit(); }
+  function flipSel(vert) { var so = selObjs(), b = selBBox(so); if (!b) return; var pv = refPoint(b, 4); so.forEach(function (o) { flipObj(o, vert, pv); }); commit(); }
+  function snapshot(objs) { return objs.map(function (o) { return clone(o); }); }
+  function restoreSnap(objs, snap) { objs.forEach(function (o, i) { Object.keys(o).forEach(function (k) { delete o[k]; }); Object.assign(o, clone(snap[i])); }); }
+  function rotHandleSel(b) { return { x: (b.x0 + b.x1) / 2, y: b.y0 - 1.5 * px() - 22 * px() }; }
   tools.select = {
     down: function (p, e) {
-      var pg = page(), it = selItem();
-      // 1) Eckgriffe: Maßstab ändern
-      if (it && !S.sel.child) {
-        var b = itemBBox(it, false), cs = [[b.x0, b.y0, b.x1, b.y1], [b.x1, b.y0, b.x0, b.y1], [b.x1, b.y1, b.x0, b.y0], [b.x0, b.y1, b.x1, b.y0]];
-        for (var i = 0; i < 4; i++) if (near(p, { x: cs[i][0], y: cs[i][1] }, 8)) {
-          var opp = { x: cs[i][2], y: cs[i][3] }, s0 = isc(it), lo = toLocal(it, opp), d0 = Math.hypot(cs[i][0] - opp.x, cs[i][1] - opp.y) || 1;
+      var pg = page(), it = selItem(), so = selObjs();
+      // 1) Auswahlrahmen: Drehgriff und Eckgriffe (Größe) – für ein oder mehrere Objekte
+      if (so.length && !S.sel.child) {
+        var gb0 = selBBox(so), pd = 1.5 * px(), b = { x0: gb0.x0 - pd, y0: gb0.y0 - pd, x1: gb0.x1 + pd, y1: gb0.y1 + pd };
+        if (near(p, rotHandleSel(b), 8)) {
+          var pvr = refPoint(gb0, 4), snapR = snapshot(so), a0 = Math.atan2(p.y - pvr.y, p.x - pvr.x);
           return startDrag(function (q, ev) {
-            var s = Math.max(0.01, s0 * Math.hypot(q.x - opp.x, q.y - opp.y) / d0);
-            if (!ev.altKey) for (var k = 0; k < SCALES.length; k++) { var v = parseScale(SCALES[k]); if (Math.abs(s / v - 1) < 0.035) s = v; }
-            it.scale = fmtScale(s); s = isc(it); it.x = opp.x - lo.x * s; it.y = opp.y - lo.y * s;
-            $('stHint').textContent = t('Maßstab {s}  (Alt = ohne Einrasten)', { s: it.scale });
+            var deg = (Math.atan2(q.y - pvr.y, q.x - pvr.x) - a0) * 180 / Math.PI;
+            deg = ev.shiftKey ? Math.round(deg / 15) * 15 : Math.round(deg * 10) / 10;
+            restoreSnap(so, snapR); so.forEach(function (o) { rotateObj(o, deg, pvr); });
+            $('stHint').textContent = t('Drehen um {deg}°  (⇧ = 15°-Schritte)', { deg: decUI(normDeg(deg), 1) });
+          }, function () { commit(); });
+        }
+        var cs = [[b.x0, b.y0, gb0.x1, gb0.y1], [b.x1, b.y0, gb0.x0, gb0.y1], [b.x1, b.y1, gb0.x0, gb0.y0], [b.x0, b.y1, gb0.x1, gb0.y0]];
+        for (var i = 0; i < 4; i++) if (near(p, { x: cs[i][0], y: cs[i][1] }, 8)) {
+          var opp = { x: cs[i][2], y: cs[i][3] }, snapS = snapshot(so), d0 = Math.hypot(cs[i][0] - opp.x, cs[i][1] - opp.y) || 1, s0 = it ? isc(it) : 1;
+          return startDrag(function (q, ev) {
+            var f = Math.max(0.01, Math.hypot(q.x - opp.x, q.y - opp.y) / d0);
+            if (it && !ev.altKey) { var s = s0 * f; for (var k = 0; k < SCALES.length; k++) { var v = parseScale(SCALES[k]); if (Math.abs(s / v - 1) < 0.035) s = v; } f = s / s0; }
+            restoreSnap(so, snapS); so.forEach(function (o) { scaleObj(o, f, opp); });
+            if (it) { it.scale = fmtScale(s0 * f); $('stHint').textContent = t('Maßstab {s}  (Alt = ohne Einrasten)', { s: it.scale }); }
+            else $('stHint').textContent = t('Größe {p} %', { p: decUI(f * 100, 1) });
           }, function () { commit(); });
         }
       }
@@ -885,7 +967,7 @@
       var o = hitObject(p);
       if (o) {
         var onLabel = o.type === 'item' && els[o.id] && els[o.id].lab.firstChild && inBox(p, els[o.id].lab.getBBox(), 0.6) && !hitChild(o, p);
-        if (e.shiftKey) { var ix = S.sel.ids.indexOf(o.id); if (ix >= 0) S.sel.ids.splice(ix, 1); else S.sel.ids.push(o.id); }
+        if (e.shiftKey || e.ctrlKey || e.metaKey) { var ix = S.sel.ids.indexOf(o.id); if (ix >= 0) { S.sel.ids.splice(ix, 1); S.sel.child = null; render(); return; } S.sel.ids.push(o.id); }
         else if (S.sel.ids.indexOf(o.id) < 0) S.sel.ids = [o.id];
         S.sel.child = null; S.sel.anchors = [];
         var last = p, moved = false;
@@ -903,7 +985,7 @@
         }, function () { S.guides = null; if (moved) commit(); });
       }
       // 4) Rahmenauswahl
-      if (!e.shiftKey) S.sel = { ids: [], child: null, anchors: [] };
+      if (!e.shiftKey && !e.ctrlKey && !e.metaKey) S.sel = { ids: [], child: null, anchors: [] };
       startDrag(function (q) { S.marquee = { x0: Math.min(p.x, q.x), y0: Math.min(p.y, q.y), x1: Math.max(p.x, q.x), y1: Math.max(p.y, q.y) }; }, function () {
         var m = S.marquee; S.marquee = null;
         if (m && (m.x1 - m.x0 > 2 * px() || m.y1 - m.y0 > 2 * px())) page().objs.forEach(function (x) {
@@ -1487,12 +1569,12 @@
     open: function () { $('fileProj').click(); }, save: function () { saveProject(false); }, saveAs: function () { saveProject(true); },
     importVorlage: function () { pendingRole = 'vorlage'; $('fileImg').click(); }, importFoto: function () { pendingRole = 'foto'; $('fileImg').click(); },
     exportSvg: function () { exportDialog('svg'); }, exportPng: function () { exportDialog('png'); }, exportJpg: function () { exportDialog('jpg'); },
-    undo: undo, redo: redo, copy: copySel, paste: function () { pasteClip(4); }, duplicate: function () { copySel(); pasteClip(4); }, delete: delSel,
+    undo: undo, redo: redo, copy: copySel, paste: function () { pasteClip(4); }, pasteInPlace: function () { pasteClip(0); }, duplicate: function () { copySel(); pasteClip(4); }, delete: delSel,
     selectAll: function () { S.sel = { ids: page().objs.map(function (o) { return o.id; }), child: null, anchors: [] }; setTool('select'); render(); },
     front: function () { order(true); }, back: function () { order(false); },
     newItem: function () { if (S.pen) finishPen(); S.sel = { ids: [], child: null, anchors: [] }; render(); toast(t('Die nächste Linie beginnt einen neuen Fund.')); },
     vessel: function () { var it = selItem(); if (!it) return toast(t('Bitte zuerst einen Fund auswählen.')); if (!(num(it.dia, 0) > 0)) { var d = prompt(t('Randdurchmesser in cm:'), ''); if (d == null) return; it.dia = num(d, 0); } buildVessel(it); },
-    flipH: function () { var it = selItem(); if (it) transformItem(it, 'flip'); }, rotL: function () { var it = selItem(); if (it) transformItem(it, 'rot', -15); }, rotR: function () { var it = selItem(); if (it) transformItem(it, 'rot', 15); },
+    flipH: function () { var sc = selChild(); if (sc) transformItem(sc.item, 'flip'); else flipSel(false); }, flipV: function () { flipSel(true); }, rotL: function () { var sc = selChild(); if (sc) transformItem(sc.item, 'rot', -15); else rotateSel(-15); }, rotR: function () { var sc = selChild(); if (sc) transformItem(sc.item, 'rot', 15); else rotateSel(15); },
     fit: fit, zoom100: function () { var r = svg.getBoundingClientRect(); zoomAt(96 / 25.4 / S.view.z, r.left + r.width / 2, r.top + r.height / 2); },
     zoomSel: function () { var b = null; selObjs().forEach(function (o) { b = G.unionBBox(b, objBBox(o)); }); if (b) zoomTo(b); else fit(); },
     toggleSnap: function () { S.snap = !S.snap; try { localStorage.setItem('pd.snap', S.snap ? '1' : '0'); } catch (e) { /* egal */ } toast(S.snap ? t('Einrasten an (beim Ziehen Alt halten = frei)') : t('Einrasten aus (beim Ziehen Alt halten = frei)')); updateButtons(); },
@@ -1522,9 +1604,15 @@
     if (ctrl && k === 'y') { e.preventDefault(); return redo(); }
     if (ctrl && k === 'c') return copySel();
     if (ctrl && k === 'x') { copySel(); return delSel(); }
-    if (ctrl && k === 'v') return pasteClip(4);
+    if (ctrl && k === 'v') return pasteClip(e.shiftKey ? 0 : 4);
     if (ctrl && k === 'd') { e.preventDefault(); return cmds.duplicate(); }
     if (ctrl && k === 'a') { e.preventDefault(); return cmds.selectAll(); }
+    if (ctrl && k.indexOf('arrow') === 0 && selObjs().length && !selChild()) {
+      e.preventDefault();
+      if (k === 'arrowleft' || k === 'arrowright') rotateSel((k === 'arrowleft' ? -1 : 1) * (e.shiftKey ? 1 : 15));
+      else scaleSel(k === 'arrowup' ? (e.shiftKey ? 1.01 : 1.1) : (e.shiftKey ? 1 / 1.01 : 1 / 1.1));
+      return;
+    }
     if (ctrl && k === '0') { e.preventDefault(); return fit(); }
     if (ctrl && k === '1') { e.preventDefault(); return cmds.zoom100(); }
     if (ctrl) return;
@@ -1548,7 +1636,7 @@
         if (sc.ch.t === 'img') { sc.ch.x += dx / s; sc.ch.y += dy / s; }
         else (S.sel.anchors.length ? S.sel.anchors.map(function (i) { return sc.ch.pts[i]; }) : sc.ch.pts).forEach(function (pt) { pt.x += dx / s; pt.y += dy / s; });
       } else selObjs().forEach(function (o) { o.x += dx; o.y += dy; });
-      return commit(true);
+      return commit(S.tool === 'direct');
     }
     if (KEYTOOLS[k]) { setTool(KEYTOOLS[k]); render(); }
   });
@@ -1665,6 +1753,7 @@
         bx.appendChild(row(t('Drehung'), bind(h('input', { type: 'number', step: 0.5, value: c.rot || 0 }), function (v) { c.rot = num(v, 0); }), unit('°')));
         bx.appendChild(h('div', { class: 'btnrow' }, btn(t('Kalibrieren …'), function () { S.calib = { item: it.id }; toast(t('Zwei Punkte anklicken, deren Abstand am Original bekannt ist (z. B. Maßstabsleiste).'), 6000); render(); }, t('Maßstab über eine bekannte Strecke festlegen')),
           btn(t('Ausrichten (A)'), function () { S.sel.child = { item: it.id, id: c.id }; setTool('direct'); render(); }, t('Bild innerhalb des Fundes verschieben, drehen, skalieren')),
+          btn(t('Ersetzen …'), function () { replaceTarget = { it: it, c: c }; var fi = $('fileImg'); fi.multiple = false; fi.click(); }, t('Überarbeitete Fassung laden – Position, Drehung und Ebene bleiben erhalten')),
           btn(t('Entfernen'), function () { it.ch.splice(it.ch.indexOf(c), 1); commit(); })));
         s2.appendChild(bx);
       });
@@ -1691,6 +1780,7 @@
         S.sel.anchors.length === 1 ? btn(t('Hier auftrennen'), function () { splitAt(sc.item, sc.ch, S.sel.anchors[0]); S.sel.anchors = []; commit(); }, t('Linie am gewählten Ankerpunkt in zwei Linien teilen')) : null,
         S.sel.seg != null ? btn(t('Segment löschen'), function () { delSel(); }, t('Gewähltes Segment entfernen (Entf); eine offene Linie wird dabei geteilt')) : null,
         btn(t('Richtung umkehren'), function () { G.reverse(sc.ch); S.sel.anchors = []; commit(); })));
+    if (S.tool === 'select' && objs.length && !sc) secs.push(buildTransform(objs));
     secs.push(s2);
 
     // --- Tafel
@@ -1794,7 +1884,8 @@
       return h('button', { class: S.tab === tb[0] ? 'on' : '', text: tb[1], title: tb[1], onclick: function () { S.tab = tb[0]; lastPanelKey = ''; render(); } });
     }));
     if (S.tab === 'layers') secs = [buildLayers()];
-    var sy = panel.scrollTop; panel.innerHTML = ''; panel.appendChild(tabs); secs.forEach(function (s) { panel.appendChild(s); }); panel.scrollTop = sy;
+    var sy = panel.scrollTop, xff = S.xfFocus; S.xfFocus = null; panel.innerHTML = ''; panel.appendChild(tabs); secs.forEach(function (s) { panel.appendChild(s); }); panel.scrollTop = sy;
+    if (xff) { var fe = panel.querySelector('[data-xf="' + xff + '"]'); if (fe) { fe.focus(); fe.select(); } }
   }
   /* ---------- Ebenen ---------- */
   function layerName(o) {
@@ -1866,6 +1957,50 @@
     var L = layout(pg), hA = L[i].y1 - L[i].y0, hB = L[i + 1].y1 - L[i + 1].y0, a0 = L[i].y0, a1 = L[i].y1, b1 = L[i + 1].y1;
     pg.objs.forEach(function (o) { var y = anchorY(o); if (y >= a0 && y < a1) o.y += hB; else if (y >= a1 && y < b1) o.y -= hA; });
     var A = pg.sectors[i], B = pg.sectors[i + 1]; A.h = hA; B.h = hB; pg.sectors[i] = B; pg.sectors[i + 1] = A; commit();
+  }
+  function buildTransform(objs) {
+    var b = selBBox(objs), sec = h('section', {}, h('h4', { text: t('Transformieren') }));
+    var grid = h('div', { class: 'refgrid', title: t('Bezugspunkt für Position, Größe und Drehung') });
+    for (var i = 0; i < 9; i++) (function (i) {
+      grid.appendChild(h('button', { class: (S.refPt == null ? 4 : S.refPt) === i ? 'on' : '', onclick: function () { S.refPt = i; try { localStorage.setItem('pd.refPt', i); } catch (e) { /* egal */ } lastPanelKey = ''; render(); } }));
+    })(i);
+    var rp = refPoint(b), W = b.x1 - b.x0, H = b.y1 - b.y0, one = objs.length === 1 ? objs[0] : null;
+    var xfk = 0;
+    function numIn(val, apply, step, tip) {
+      var key = 'xf' + (xfk++), el = h('input', { type: 'text', value: decUI(val, 2), title: tip || '' });
+      el.dataset.xf = key;
+      el.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); el.value = decUI(num(el.value, val) + (e.key === 'ArrowUp' ? 1 : -1) * step * (e.shiftKey ? 10 : 1), 2); el.dispatchEvent(new Event('change')); }
+      });
+      el.addEventListener('change', function () {
+        var v = num(el.value, NaN); if (!isFinite(v)) return;
+        setTimeout(function () {          // erst nach dem Fokuswechsel (Tab) anwenden; danach den Fokus im neu aufgebauten Feld wiederherstellen
+          var a = document.activeElement;
+          S.xfFocus = a && a.dataset && a.dataset.xf ? a.dataset.xf : (!a || a === document.body ? key : null);
+          apply(v);
+        }, 0);
+      });
+      return el;
+    }
+    var xIn = numIn(rp.x, function (v) { objs.forEach(function (o) { o.x += v - rp.x; }); commit(); }, 0.5),
+      yIn = numIn(rp.y, function (v) { objs.forEach(function (o) { o.y += v - rp.y; }); commit(); }, 0.5),
+      wIn = numIn(W, function (v) { if (v > 0 && W > 0) scaleSel(v / W, rp); }, 0.5, t('Proportional: Höhe und Maßstab ändern sich mit')),
+      hIn = numIn(H, function (v) { if (v > 0 && H > 0) scaleSel(v / H, rp); }, 0.5, t('Proportional: Breite und Maßstab ändern sich mit')),
+      cur = one ? (one.rot || 0) : 0,
+      aIn = numIn(cur, function (v) { var d = one ? v - cur : v; if (d) rotateSel(d, rp); }, 1, one ? t('Drehwinkel gegenüber dem Ausgangszustand (gegen den Uhrzeigersinn negativ)') : t('Alle ausgewählten Objekte um diesen Winkel drehen'));
+    var row1 = h('div', { class: 'xform' }, grid, h('div', { class: 'xfields' },
+      h('label', {}, 'X', xIn, unit('mm')), h('label', {}, 'Y', yIn, unit('mm')),
+      h('label', {}, t('B'), wIn, unit('mm')), h('label', {}, t('H'), hIn, unit('mm')),
+      h('label', { class: 'wide' }, one ? t('Winkel') : t('Drehen um'), aIn, unit('°'))));
+    sec.appendChild(row1);
+    sec.appendChild(h('div', { class: 'btnrow' },
+      btn('↺ 90°', function () { rotateSel(-90); }, t('90° gegen den Uhrzeigersinn')), btn('↻ 90°', function () { rotateSel(90); }, t('90° im Uhrzeigersinn')),
+      btn('↺ 15°', function () { rotateSel(-15); }, t('15° gegen den Uhrzeigersinn (Strg+←)')), btn('↻ 15°', function () { rotateSel(15); }, t('15° im Uhrzeigersinn (Strg+→)')),
+      btn('⇋', function () { flipSel(false); }, t('Horizontal spiegeln')), btn('⇵', function () { flipSel(true); }, t('Vertikal spiegeln')),
+      btn('− 10 %', function () { scaleSel(1 / 1.1); }, t('Verkleinern (Strg+↓)')), btn('+ 10 %', function () { scaleSel(1.1); }, t('Vergrößern (Strg+↑)'))));
+    if (one && one.type === 'item') sec.appendChild(h('p', { class: 'hint', text: t('Maßstab {s} – Größe ändern passt den Maßstab an.', { s: one.scale }) }));
+    sec.appendChild(h('p', { class: 'hint', text: t('Ecken ziehen = Größe · runder Griff = drehen (⇧ 15°) · Strg/⇧+Klick = Auswahl ergänzen · Strg+←/→ drehen · Strg+↑/↓ Größe') }));
+    return sec;
   }
   function buildTabs() {
     var tb = $('tabs'); tb.innerHTML = '';

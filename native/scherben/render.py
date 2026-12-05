@@ -223,12 +223,25 @@ def text_path(o: dict, doc_font: str) -> QPainterPath:
     out = QPainterPath()
     for path, k, x, y, _w in _layout_lines(o, doc_font):
         out.addPath(QTransform(k, 0, 0, k, x, y).map(path))
+    rot = _text_rot(o)
+    if rot:
+        tr = QTransform()
+        tr.translate(o['x'], o['y'])
+        tr.rotate(rot)
+        tr.translate(-o['x'], -o['y'])
+        out = tr.map(out)
     return out
 
 
 def draw_text_obj(p: QPainter, o: dict, doc_font: str) -> None:
     """Textobjekt (oder Beschriftung als Text-dict) zeichnen."""
     brush = QBrush(qcolor(o.get('color') or INK))
+    rot = _text_rot(o)
+    if rot:                                     # wie transform="rotate(r x y)" im SVG
+        p.save()
+        p.translate(M.r3(o['x']), M.r3(o['y']))
+        p.rotate(M.r3(rot))
+        p.translate(-M.r3(o['x']), -M.r3(o['y']))
     for path, k, x, y, _w in _layout_lines(o, doc_font):
         if path.isEmpty():
             continue
@@ -237,6 +250,13 @@ def draw_text_obj(p: QPainter, o: dict, doc_font: str) -> None:
         p.scale(k, k)
         p.fillPath(path, brush)
         p.restore()
+    if rot:
+        p.restore()
+
+
+def _text_rot(o: dict) -> float:
+    r = o.get('rot')
+    return r if isinstance(r, (int, float)) and not isinstance(r, bool) and r else 0
 
 
 def draw_text(p: QPainter, x: float, y: float, text: str, size_pt: float, font_css: str,
@@ -747,7 +767,8 @@ def text_markup(state, o: dict) -> str:
     a = (' x="' + _n(o['x']) + '" y="' + _n(o['y']) + '" font-size="' + _n(fs) + '"' + _font_attr(state, o.get('font')) +
          ' fill="' + str(o.get('color') or INK) + '"' + (' font-weight="bold"' if o.get('bold') else '') +
          (' font-style="italic"' if o.get('italic') else '') + (' text-anchor="' + al + '"' if al and al != 'start' else '') +
-         op_attr(o) + ' xml:space="preserve"')
+         op_attr(o) + (' transform="rotate(' + _n(o['rot']) + ' ' + _n(o['x']) + ' ' + _n(o['y']) + ')"' if _text_rot(o) else '') +
+         ' xml:space="preserve"')
     if len(lines) == 1:
         return '<text' + a + '>' + M.esc(lines[0]) + '</text>'
     return ('<text' + a + '>' + ''.join('<tspan x="' + _n(o['x']) + '" dy="' + (_n(fs * LINE_H) if i else '0') + '">' +

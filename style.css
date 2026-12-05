@@ -136,3 +136,12 @@ dialog li { margin: 4px 0; }
 .sector select.msel { height: 24px; border: 1px solid var(--line); border-radius: 4px; background: #fff; font-size: 12px; max-width: 104px; }
 .sector .srow { flex-wrap: wrap; }
 .quick button.on { background: var(--acc-soft); border-color: var(--acc); color: var(--acc); }
+
+.xform { display: flex; gap: 10px; align-items: flex-start; }
+.refgrid { display: grid; grid-template-columns: repeat(3, 14px); gap: 4px; padding: 5px; border: 1px solid var(--line); border-radius: 5px; background: #fff; flex: none; }
+.refgrid button { width: 14px; height: 14px; padding: 0; border: 1px solid #aaa; border-radius: 2px; background: #fff; cursor: pointer; }
+.refgrid button.on { background: var(--sel); border-color: var(--sel); }
+.xfields { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; flex: 1; min-width: 0; }
+.xfields label { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #4b463f; min-width: 0; }
+.xfields label.wide { grid-column: span 2; }
+.xfields input { flex: 1; min-width: 0; width: 100%; border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; height: 24px; background: #fff; }
