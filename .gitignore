@@ -1,0 +1,29 @@
+# --- Eigene Beispiele und Scans: NICHT ins Repository -------------------
+Beispiele/
+*.tif
+*.tiff
+
+# --- Lokale Projekte / Exporte -------------------------------------------
+*.potterydrawer.json
+*.scherben.json
+Tafel_*.svg
+Tafel_*.png
+Tafel_*.jpg
+
+# --- Werkzeuge / Umgebung ------------------------------------------------
+.claude/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+*.spec
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# --- Lokale Testpfade -------------------------------------------------
+native/tests/samplepath_local.txt
+native/tests/samples/

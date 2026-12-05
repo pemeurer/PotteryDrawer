@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title data-i18n>PotteryDrawer – Keramikzeichnung &amp; Tafeln</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand">PotteryDrawer</div>
+  <nav id="menus">
+    <div class="menu"><button data-i18n>Datei</button><div class="dd">
+      <a data-cmd="new"><span data-i18n>Neues Projekt</span></a>
+      <a data-cmd="open"><span data-i18n>Projekt öffnen…</span> <kbd data-i18n>Strg+O</kbd></a>
+      <a data-cmd="save"><span data-i18n>Projekt speichern</span> <kbd data-i18n>Strg+S</kbd></a>
+      <a data-cmd="saveAs"><span data-i18n>Speichern unter…</span></a>
+      <hr>
+      <a data-cmd="importVorlage"><span data-i18n>Vorzeichnung importieren…</span></a>
+      <a data-cmd="importFoto"><span data-i18n>Foto importieren…</span></a>
+      <hr>
+      <a data-cmd="exportSvg"><span data-i18n>Exportieren als SVG…</span></a>
+      <a data-cmd="exportPng"><span data-i18n>Exportieren als PNG…</span></a>
+      <a data-cmd="exportJpg"><span data-i18n>Exportieren als JPG…</span></a>
+    </div></div>
+    <div class="menu"><button data-i18n>Bearbeiten</button><div class="dd">
+      <a data-cmd="undo"><span data-i18n>Rückgängig</span> <kbd data-i18n>Strg+Z / ⌫</kbd></a>
+      <a data-cmd="redo"><span data-i18n>Wiederholen</span> <kbd data-i18n>Strg+Y</kbd></a>
+      <hr>
+      <a data-cmd="copy"><span data-i18n>Kopieren</span> <kbd data-i18n>Strg+C</kbd></a>
+      <a data-cmd="paste"><span data-i18n>Einfügen</span> <kbd data-i18n>Strg+V</kbd></a>
+      <a data-cmd="duplicate"><span data-i18n>Duplizieren</span> <kbd data-i18n>Strg+D</kbd></a>
+      <a data-cmd="delete"><span data-i18n>Löschen</span> <kbd data-i18n>Entf</kbd></a>
+      <a data-cmd="selectAll"><span data-i18n>Alles auswählen</span> <kbd data-i18n>Strg+A</kbd></a>
+      <hr>
+      <a data-cmd="front"><span data-i18n>Nach vorne</span></a>
+      <a data-cmd="back"><span data-i18n>Nach hinten</span></a>
+    </div></div>
+    <div class="menu"><button data-i18n="Fund||Menü">Fund</button><div class="dd">
+      <a data-cmd="newItem"><span data-i18n>Neuer Fund (leere Auswahl)</span> <kbd>N</kbd></a>
+      <a data-cmd="vessel"><span data-i18n>Gefäß ergänzen (Achse &amp; Spiegelung)…</span></a>
+      <a data-cmd="flipH"><span data-i18n>Horizontal spiegeln</span></a>
+      <a data-cmd="rotL"><span data-i18n>15° nach links drehen</span></a>
+      <a data-cmd="rotR"><span data-i18n>15° nach rechts drehen</span></a>
+    </div></div>
+    <div class="menu"><button data-i18n>Ansicht</button><div class="dd">
+      <a data-cmd="fit"><span data-i18n>Ganze Tafel</span> <kbd data-i18n>Strg+0</kbd></a>
+      <a data-cmd="zoom100"><span data-i18n>Originalgröße (100 %)</span> <kbd data-i18n>Strg+1</kbd></a>
+      <a data-cmd="zoomSel"><span data-i18n>Auf Auswahl zoomen</span> <kbd>F</kbd></a>
+      <hr>
+      <a data-cmd="toggleSnap"><span data-i18n>Einrasten ein/aus</span> <kbd>S</kbd></a>
+      <a data-cmd="toggleVorlagen"><span data-i18n>Vorzeichnungen ein/aus</span> <kbd>O</kbd></a>
+    </div></div>
+    <div class="menu"><button data-i18n>Hilfe</button><div class="dd">
+      <a data-cmd="help"><span data-i18n>Kurzanleitung &amp; Tastenkürzel</span> <kbd>F1</kbd></a>
+      <a data-cmd="about"><span data-i18n>Über PotteryDrawer / Lizenz</span></a>
+    </div></div>
+  </nav>
+  <div class="quick">
+    <button data-cmd="undo" data-i18n-title title="Rückgängig (Strg+Z oder Rücktaste)">↶</button>
+    <button data-cmd="redo" data-i18n-title title="Wiederholen (Strg+Y)">↷</button>
+    <button data-cmd="toggleSnap" class="wide" data-i18n-title title="Einrasten an Sektormitte, Trennlinie Innen/Außen (Achse) und Nachbarzeichnungen – S; beim Ziehen Alt halten = frei">⌖ <span data-i18n>Einrasten</span></button>
+    <span class="sep"></span>
+    <button data-cmd="importVorlage" class="wide" data-i18n-title title="Gescannte Bleistiftzeichnung als Vorlage zum Nachzeichnen laden">＋ <span data-i18n>Vorzeichnung</span></button>
+    <button data-cmd="importFoto" class="wide" data-i18n-title title="Fundfoto auf die Tafel setzen">＋ <span data-i18n>Foto</span></button>
+    <span class="sep"></span>
+    <button data-cmd="exportSvg" class="wide primary" data-i18n-title title="Tafel exportieren (SVG / PNG / JPG)"><span data-i18n>Exportieren</span></button>
+  </div>
+  <div id="langSw" class="langsw"></div>
+</header>
+
+<main>
+  <aside id="tools"></aside>
+  <section id="stage">
+    <svg id="cv" xmlns="http://www.w3.org/2000/svg">
+      <g id="gPage"></g><g id="gObjs"></g><g id="gUI"></g>
+    </svg>
+    <div id="toast"></div>
+    <div id="drop" data-i18n>Bild hier ablegen</div>
+  </section>
+  <aside id="panel"></aside>
+</main>
+
+<footer id="bottom">
+  <div id="tabs"></div>
+  <div id="status"><span id="stHint"></span><span id="stPos"></span><span id="stZoom"></span><a id="credit" data-cmd="about" data-i18n-title title="Lizenz, Gewährleistung, Unterstützung">© 2026 Peter Meurer · GNU GPL v3</a></div>
+</footer>
+
+<input type="file" id="fileImg" accept="image/*,.tif,.tiff" multiple hidden>
+<input type="file" id="fileProj" accept=".json,.scherben" hidden>
+
+<dialog id="dlgExport">
+  <form method="dialog">
+    <h3 data-i18n>Tafel exportieren</h3>
+    <label><span data-i18n>Format</span>
+      <select id="exFmt"><option value="svg" data-i18n>SVG (Vektor)</option><option value="png">PNG</option><option value="jpg">JPG</option></select>
+    </label>
+    <label id="exDpiRow"><span data-i18n>Auflösung</span>
+      <select id="exDpi"><option>150</option><option>200</option><option selected>300</option><option>600</option><option>1200</option></select> dpi
+    </label>
+    <label class="chk"><input type="checkbox" id="exVorl"> <span data-i18n>Vorzeichnungen mit exportieren</span></label>
+    <label class="chk" id="exBgRow"><input type="checkbox" id="exBg" checked> <span data-i18n>Weißer Hintergrund</span></label>
+    <label class="chk"><input type="checkbox" id="exAll"> <span data-i18n>Alle Tafeln (je eine Datei)</span></label>
+    <div class="btns"><button value="cancel" data-i18n>Abbrechen</button><button value="ok" class="primary" data-i18n>Exportieren</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgAsk">
+  <form method="dialog">
+    <h3 id="askTitle"></h3><p id="askText"></p>
+    <div class="btns" id="askBtns"></div>
+  </form>
+</dialog>
+
+<dialog id="dlgAbout">
+  <form method="dialog">
+    <h3>PotteryDrawer</h3>
+    <p>© 2026 Peter Meurer</p>
+    <p><span data-i18n>OpenSource Software (GNU GPL v3)</span><br><span data-i18n>Keine Gewährleistung – Nutzung auf eigene Verantwortung.</span></p>
+    <p class="small" data-i18n>Dieses Programm ist freie Software: Sie können es unter den Bedingungen der GNU General Public License Version 3 (GPLv3) weitergeben und/oder verändern. Es wird in der Hoffnung bereitgestellt, dass es nützlich ist, aber OHNE JEDE GEWÄHRLEISTUNG, sogar ohne die implizite Gewährleistung der MARKTREIFE oder EIGNUNG FÜR EINEN BESTIMMTEN ZWECK. Die Nutzung erfolgt auf eigene Verantwortung. Der Autor übernimmt keine Haftung für Schäden, Datenverluste oder Fehlinterpretationen der Ergebnisse. Der vollständige Lizenztext liegt als Datei LICENSE bei.</p>
+    <p class="small" data-i18n>Unterstützung und Weiterentwicklung sind willkommen.</p>
+    <div class="btns"><a class="paypal" href="https://paypal.me/PeMeurer" target="_blank" rel="noopener" data-i18n>Es hat funktioniert? Bezahl mein Malzbier!</a><button class="primary" data-i18n>Schließen</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgHelp">
+  <form method="dialog">
+    <h3 data-i18n>Kurzanleitung</h3>
+    <ol>
+      <li data-i18n-html><b>Vorzeichnung importieren</b> – der Scan wird anhand seiner dpi in Originalgröße (1:1) erkannt und im Tafelmaßstab (Standard M. 1:3) angezeigt. Vorzeichnungen werden nicht mitexportiert.</li>
+      <li data-i18n-html><b>Nachzeichnen</b> mit dem Zeichenstift (P): Klick = Eckpunkt, Klicken&amp;Ziehen = Kurve, <kbd>⌫</kbd> = letzten Punkt zurück, <kbd>Enter</kbd>/Doppelklick = fertig, Klick auf den Startpunkt = schließen. Oder Freihand (B).</li>
+      <li data-i18n-html><b>Gefäß ergänzen</b>: Durchmesser eintragen – Achse, Randlinie und gespiegelte Außenkontur werden erzeugt.</li>
+      <li data-i18n-html><b>Flächen füllen</b> (G): Klick in eine geschlossene Fläche.</li>
+      <li data-i18n-html><b>Maßstab</b>: Fund an einer Ecke ziehen oder Maßstab rechts wählen – Beschriftung „(M. 2:3)“ und Tafelunterschrift passen sich an.</li>
+      <li data-i18n-html><b>Sektoren</b>: Trennlinien auf der Tafel ziehen oder rechts unter „Sektoren“ bearbeiten.</li>
+    </ol>
+    <table class="keys">
+      <tr><td><kbd>V</kbd></td><td data-i18n>Auswahl (Fund verschieben, skalieren)</td><td><kbd>A</kbd></td><td data-i18n>Direktauswahl (Punkte, Griffe, Bild drehen)</td></tr>
+      <tr><td><kbd>P</kbd></td><td data-i18n>Zeichenstift</td><td><kbd>B</kbd></td><td data-i18n>Freihand</td></tr>
+      <tr><td><kbd>L</kbd> <kbd>R</kbd> <kbd>E</kbd></td><td data-i18n>Linie, Rechteck, Ellipse</td><td><kbd>G</kbd> <kbd>T</kbd></td><td data-i18n>Füllen, Text</td></tr>
+      <tr><td><kbd>⌫</kbd> / <kbd data-i18n>Strg+Z</kbd></td><td data-i18n>Rückgängig</td><td><kbd data-i18n>Strg+Y</kbd></td><td data-i18n>Wiederholen</td></tr>
+      <tr><td data-i18n-html><kbd>Leertaste</kbd>+Ziehen</td><td data-i18n>Ansicht verschieben</td><td data-i18n>Mausrad</td><td data-i18n>Zoomen</td></tr>
+      <tr><td><kbd data-i18n>Entf</kbd></td><td data-i18n>Löschen</td><td data-i18n>Pfeiltasten</td><td data-i18n>0,1 mm schieben (⇧ = 1 mm)</td></tr>
+      <tr><td><kbd>S</kbd></td><td data-i18n>Einrasten an/aus (Alt beim Ziehen = frei)</td></tr>
+      <tr><td><kbd>N</kbd></td><td data-i18n>Neuer Fund beginnen</td><td><kbd>O</kbd></td><td data-i18n>Vorzeichnungen ein/aus</td></tr>
+      <tr><td data-i18n>Doppelklick</td><td data-i18n>Direktauswahl: Punkt einfügen / Ecke↔Kurve</td><td><kbd>⇧</kbd></td><td data-i18n>45°-Raster, proportional</td></tr>
+    </table>
+    <div class="btns"><button class="primary" data-i18n>Schließen</button></div>
+  </form>
+</dialog>
+
+<script src="js/geom.js"></script>
+<script src="js/imgmeta.js"></script>
+<script src="js/tiff.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/i18nrt.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

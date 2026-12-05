@@ -1,0 +1,114 @@
+<p align="center">
+<b>English</b> ·
+<a href="README.de.md">Deutsch</a> ·
+<a href="README.fr.md">Français</a> ·
+<a href="README.it.md">Italiano</a> ·
+<a href="README.el.md">Ελληνικά</a> ·
+<a href="README.tr.md">Türkçe</a> ·
+<a href="README.ro.md">Română</a> ·
+<a href="README.es.md">Español</a>
+</p>
+
+# PotteryDrawer
+
+**Vector drawing program for archaeological pottery drawings and publication plates.**
+
+Import your pencil drawings of sherds, trace them as clean vector lines, reconstruct the vessel from profile and rim diameter, arrange everything to scale on A4 plates and export them as SVG, PNG or JPG — ready for a report, a thesis or a journal.
+
+PotteryDrawer comes in two versions with the same features and the same project format:
+
+- **Desktop version (Python):** a standalone program with its own window (PySide6). No browser needed.
+- **Browser version:** runs in any current web browser, also offline from a local folder.
+
+![Plate in the standard style](docs/screenshots/01_tafel_standard.png)
+
+## Features
+
+**Drawing and tracing**
+- Import scanned pencil drawings (PNG, JPG, TIFF). The scan resolution is read from the file, so the drawing appears at its true size (1:1) and is shown at the plate scale (default 1:3).
+- Pen tool like in Illustrator or Photoshop: click for corners, drag for curves, close on the start point. Freehand, line, rectangle and ellipse tools.
+- Edit existing lines at any time: continue or join lines, add or delete anchor points, bend a segment by dragging it, select points with a marquee, split a line, reverse its direction.
+- Line width (default 0.5 pt), colour, dashed/dotted lines, filling of closed areas — also areas enclosed by several lines.
+- Undo with Backspace or Ctrl+Z, redo with Ctrl+Y.
+
+**Vessels and scale**
+- *Reconstruct vessel:* from the drawn profile and the rim diameter, PotteryDrawer creates the central axis, the rim line and the mirrored outer contour. Uncertain diameters are shown with an interrupted rim line. A diameter in the file name (e.g. `…_dm26_…`) is taken over automatically.
+- Every find has its own scale. Drag a corner to rescale; the label (e.g. "(M. 2:3)") and the caption adapt automatically.
+- *Correct scale statement:* if a scanning or enlargement error is noticed later, the stated scale can be changed without changing the size of the drawing on the sheet.
+- Photos can be calibrated with two points of known distance.
+- Optional radius above or below the drawing ("r = 13 cm") and an adaptive scale bar.
+
+**Plates**
+- DIN A4 plates with frame, horizontal and vertical section dividers, section headings and automatic captions.
+- If sections use different scales, each section gets its own scale line and the common caption omits the scale.
+- Snapping to section centres, to the vessel axis (the inside/outside divider) and to the rim height of neighbouring drawings — switchable (key S, Alt = free while dragging).
+- Layers tab: reorder drawings and their parts, change opacity, hide elements.
+- Style presets after real publications: *Standard*, *Archäologie im Rheinland*, *Bonner Jahrbücher*, *Kölner Jahrbuch* — every setting can be adjusted individually, fonts can be changed.
+- Export as SVG (vector), PNG or JPG with 150–1200 dpi; pencil drafts are left out of the export.
+
+**Languages**
+- User interface in German, English, French, Italian, Greek, Turkish, Romanian and Spanish — switch with the flag at the top right.
+- The language of the plate texts ("Tafel 1" / "Plate 1" / "Planche 1", "one-third natural size" …) is set separately per document.
+
+| Snapping and Kölner Jahrbuch style | Tracing a pencil draft |
+|---|---|
+| ![Snapping](docs/screenshots/02_kjb_einrasten.png) | ![Tracing](docs/screenshots/03_nachzeichnen.png) |
+| **Layers, Greek interface, Bonner Jahrbücher style** | **English interface, Archäologie im Rheinland style** |
+| ![Layers](docs/screenshots/04_ebenen_griechisch.png) | ![AiR style](docs/screenshots/05_air_englisch.png) |
+
+Exported plate (PNG): [docs/screenshots/06_export_tafel.png](docs/screenshots/06_export_tafel.png)
+
+## Getting started
+
+### Desktop version (Python)
+
+Requirements: Python 3.10 or newer and three packages:
+
+```bash
+pip install PySide6-Essentials numpy pillow
+python native/main.py
+```
+
+On Windows a double-click on `PotteryDrawer (Python) starten.bat` is enough. A project file can be passed as argument: `python native/main.py my_plates.potterydrawer.json`.
+
+### Browser version
+
+Open `index.html` in a current browser (Chrome, Edge, Firefox). For the automatic intermediate saving to work reliably, it is best started via the small local server:
+
+```bash
+python potterydrawer_browser.py
+```
+
+On Windows: double-click `PotteryDrawer (Browser) starten.bat`. Nothing is sent to the internet; all data stays on your computer.
+
+## Project files
+
+Projects are saved as `*.potterydrawer.json` (images embedded). Both versions read and write the same format, so you can switch between them at any time. Files of the earlier name *Scherbenzeichner* (`*.scherben.json`) can still be opened.
+
+## Keyboard shortcuts (selection)
+
+| Key | Function | Key | Function |
+|---|---|---|---|
+| V | Selection | A | Direct selection (points, handles) |
+| P | Pen | B | Freehand |
+| L / R / E | Line, rectangle, ellipse | G / T | Fill, text |
+| Backspace / Ctrl+Z | Undo | Ctrl+Y | Redo |
+| S | Snapping on/off | N | Start a new find |
+| O | Show/hide pencil drafts | F1 | Help |
+
+## For developers
+
+```
+index.html, style.css, js/   browser version
+native/                      desktop version (PySide6): main.py, scherben/, tests/
+i18n/                        translations (shared by both versions)
+tools/gen_i18n.py            generates js/i18n.js, --check verifies all translations
+```
+
+Tests of the desktop version: `python native/tests/test_<name>.py` (some tests need sample scans that are not part of the repository). Translation check: `python tools/gen_i18n.py --check`.
+
+## Licence and support
+
+© 2026 Peter Meurer — open source software under the **GNU General Public License v3** (see [LICENSE](LICENSE)). No warranty; use at your own risk.
+
+Did it work? [Buy me a malt beer!](https://paypal.me/PeMeurer)

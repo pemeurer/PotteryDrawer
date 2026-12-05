@@ -1,0 +1,114 @@
+<p align="center">
+<a href="README.md">English</a> ·
+<a href="README.de.md">Deutsch</a> ·
+<a href="README.fr.md">Français</a> ·
+<a href="README.it.md">Italiano</a> ·
+<a href="README.el.md">Ελληνικά</a> ·
+<b>Türkçe</b> ·
+<a href="README.ro.md">Română</a> ·
+<a href="README.es.md">Español</a>
+</p>
+
+# PotteryDrawer
+
+**Arkeolojik seramik çizimleri ve yayın levhaları için vektör çizim programı.**
+
+Parçaların kurşun kalemle yapılmış taslak çizimlerini içe aktarın, üzerlerinden temiz vektör çizgileriyle çizin, kabı profilden ve ağız çapından tamamlayın, her şeyi ölçekli olarak DIN A4 levhalara yerleştirin ve SVG, PNG veya JPG olarak dışa aktarın – kazı raporu, tez veya dergi için hazır.
+
+PotteryDrawer, aynı işlevlere ve aynı proje biçimine sahip iki sürüm hâlinde sunulur:
+
+- **Masaüstü sürümü (Python):** kendi penceresi olan bağımsız bir program (PySide6); tarayıcı gerekmez.
+- **Tarayıcı sürümü:** güncel her web tarayıcısında, yerel bir klasörden çevrimdışı olarak da çalışır.
+
+![Standart stilde levha](docs/screenshots/01_tafel_standard.png)
+
+## Özellikler
+
+**Çizim ve üzerinden çizim**
+- Taranmış kurşun kalem taslak çizimlerini içe aktarma (PNG, JPG, TIFF). Tarama çözünürlüğü dosyadan okunur; çizim gerçek boyutunda (1:1) tanınır ve levha ölçeğinde gösterilir (varsayılan 1:3).
+- Illustrator veya Photoshop'taki gibi kalem aracı: tıklama = köşe, sürükleme = eğri, başlangıç noktasına tıklama = kapat. Ayrıca serbest çizim, çizgi, dikdörtgen ve elips araçları.
+- Mevcut çizgileri her zaman düzenleme: çizgiye devam etme veya çizgileri birleştirme, bağlantı noktası ekleme veya silme, segmentleri sürükleyerek bükme, noktaları çerçeveyle seçme, çizgileri ayırma, yönü ters çevirme.
+- Çizgi kalınlığı (varsayılan 0,5 pt), renk, kesikli/noktalı çizgiler, kapalı alanları doldurma – birden fazla çizginin çevrelediği alanlar dahil.
+- Backspace veya Ctrl+Z ile geri alma, Ctrl+Y ile yineleme.
+
+**Kaplar ve ölçek**
+- *Kabı tamamla:* çizilen profilden ve ağız çapından orta eksen, ağız çizgisi ve yansıtılmış dış kontur oluşturulur. Belirsiz çaplar kesik ağız çizgisiyle gösterilir. Dosya adındaki bir çap (örn. `…_dm26_…`) otomatik olarak alınır.
+- Her buluntunun kendi ölçeği vardır. Köşe tutamacını sürükleme = ölçeği değiştirme; etiket (örn. “(ölçek 2:3)”) ve levha açıklaması kendiliğinden uyarlanır.
+- *Ölçek bilgisini düzelt:* bir tarama veya büyütme hatası sonradan fark edilirse, çizimin sayfadaki boyutu değiştirilmeden ölçek bilgisi değiştirilebilir.
+- Fotoğraflar, aralarındaki mesafe bilinen iki nokta yardımıyla kalibre edilebilir.
+- İsteğe bağlı olarak çizimin üstünde veya altında yarıçap bilgisi (“r = 13 cm”) ve ölçeğe uyum sağlayan bir ölçek çubuğu.
+
+**Levhalar**
+- Çerçeveli, yatay ve dikey bölüm ayırma çizgileri, bölüm başlıkları ve otomatik açıklaması olan DIN A4 levhalar.
+- Bölümlerin ölçekleri farklıysa her biri kendi ölçek satırını alır ve ortak açıklamada ölçek belirtilmez.
+- Bölüm ortalarına, kap eksenine (iç/dış ayırma çizgisi) ve komşu çizimlerin ağız yüksekliğine yaslama – kapatılabilir (S tuşu, sürüklerken Alt = serbest).
+- Katmanlar sekmesi: çizimleri ve parçalarını yeniden sıralama, opaklığı değiştirme, öğeleri gizleme.
+- Gerçek yayınlara dayanan stil şablonları: *Standard*, *Archäologie im Rheinland*, *Bonner Jahrbücher*, *Kölner Jahrbuch* – her ayar tek tek uyarlanabilir, yazı tipleri seçilebilir.
+- 150–1200 dpi ile SVG (vektör), PNG veya JPG olarak dışa aktarma; taslak çizimler dışa aktarılmaz.
+
+**Diller**
+- Almanca, İngilizce, Fransızca, İtalyanca, Yunanca, Türkçe, Rumence ve İspanyolca arayüz – sağ üstteki bayrakla değiştirilir.
+- Levha metinlerinin dili (“Levha 1” / “Tafel 1” / “Plate 1”, “doğal büyüklüğün üçte biri” …) her belge için ayrı olarak ayarlanır.
+
+| Yaslama ve Kölner Jahrbuch stili | Bir taslak çizimin üzerinden çizim |
+|---|---|
+| ![Yaslama](docs/screenshots/02_kjb_einrasten.png) | ![Üzerinden çizim](docs/screenshots/03_nachzeichnen.png) |
+| **Katmanlar, Yunanca arayüz, Bonner Jahrbücher stili** | **İngilizce arayüz, Archäologie im Rheinland stili** |
+| ![Katmanlar](docs/screenshots/04_ebenen_griechisch.png) | ![AiR stili](docs/screenshots/05_air_englisch.png) |
+
+Dışa aktarılmış levha (PNG): [docs/screenshots/06_export_tafel.png](docs/screenshots/06_export_tafel.png)
+
+## Başlarken
+
+### Masaüstü sürümü (Python)
+
+Gereksinimler: Python 3.10 veya üstü ve üç paket:
+
+```bash
+pip install PySide6-Essentials numpy pillow
+python native/main.py
+```
+
+Windows'ta `PotteryDrawer (Python) starten.bat` dosyasına çift tıklamak yeterlidir. Bir proje dosyası argüman olarak verilebilir: `python native/main.py my_plates.potterydrawer.json`.
+
+### Tarayıcı sürümü
+
+`index.html` dosyasını güncel bir tarayıcıda (Chrome, Edge, Firefox) açın. Otomatik ara kaydetmenin güvenilir biçimde çalışması için programı küçük yerel sunucu üzerinden başlatmanız en iyisidir:
+
+```bash
+python potterydrawer_browser.py
+```
+
+Windows'ta: `PotteryDrawer (Browser) starten.bat` dosyasına çift tıklayın. İnternete hiçbir şey gönderilmez; tüm veriler kendi bilgisayarınızda kalır.
+
+## Proje dosyaları
+
+Projeler `*.potterydrawer.json` olarak kaydedilir (görüntüler gömülüdür). Her iki sürüm de aynı biçimi okur ve yazar; bu sayede sürümler arasında istediğiniz zaman geçiş yapabilirsiniz. Programın eski adı *Scherbenzeichner* ile oluşturulmuş dosyalar (`*.scherben.json`) hâlâ açılabilir.
+
+## Klavye kısayolları (başlıcaları)
+
+| Tuş | İşlev | Tuş | İşlev |
+|---|---|---|---|
+| V | Seçim | A | Doğrudan seçim (noktalar, tutamaçlar) |
+| P | Kalem | B | Serbest çizim |
+| L / R / E | Çizgi, dikdörtgen, elips | G / T | Doldur, metin |
+| Backspace / Ctrl+Z | Geri al | Ctrl+Y | Yinele |
+| S | Yaslama açık/kapalı | N | Yeni buluntuya başla |
+| O | Taslak çizimler açık/kapalı | F1 | Yardım |
+
+## Geliştiriciler için
+
+```
+index.html, style.css, js/   browser version
+native/                      desktop version (PySide6): main.py, scherben/, tests/
+i18n/                        translations (shared by both versions)
+tools/gen_i18n.py            generates js/i18n.js, --check verifies all translations
+```
+
+Masaüstü sürümünün testleri: `python native/tests/test_<name>.py` (bazı testler depoda bulunmayan örnek taramalara ihtiyaç duyar). Çeviri denetimi: `python tools/gen_i18n.py --check`.
+
+## Lisans ve destek
+
+© 2026 Peter Meurer – **GNU General Public License v3** kapsamında açık kaynak yazılım (bkz. [LICENSE](LICENSE)). Garanti yoktur – kullanım sorumluluğu size aittir.
+
+İşe yaradı mı? [Bana bir malt içeceği ısmarlayın!](https://paypal.me/PeMeurer)
