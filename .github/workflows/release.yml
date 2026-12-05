@@ -54,4 +54,7 @@ jobs:
             **Windows:** unzip `PotteryDrawer-Windows.zip` and run `PotteryDrawer.exe`.
             **macOS:** unzip `PotteryDrawer-macOS-AppleSilicon.zip` (M1 and newer) or `PotteryDrawer-macOS-Intel.zip`, move `PotteryDrawer.app` to Applications. On first start, right-click → “Open” (the app is not signed by Apple).
 
+            Keine Gewährleistung, Nutzung auf eigene Verantwortung; Maße und Maßstäbe vor einer Veröffentlichung selbst prüfen (siehe Haftungsausschluss im README).
+            No warranty, use at your own risk; check dimensions and scales yourself before publishing (see the disclaimer in the README).
+
             © 2026 Peter Meurer – GNU GPL v3

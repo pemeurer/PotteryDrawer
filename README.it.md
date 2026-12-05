@@ -109,6 +109,15 @@ tools/gen_i18n.py            genera js/i18n.js, --check verifica tutte le traduz
 
 Test della versione desktop: `python native/tests/test_<name>.py` (alcuni test richiedono scansioni di esempio che non si trovano nel repository). Verifica delle traduzioni: `python tools/gen_i18n.py --check`.
 
+## Esclusione di responsabilità
+
+PotteryDrawer è fornito «così com’è», senza alcuna garanzia, espressa o implicita, in particolare di commerciabilità, idoneità a uno scopo specifico o non violazione di diritti di terzi. L’uso avviene a proprio rischio.
+
+- L’autore non si assume alcuna responsabilità per danni di qualsiasi tipo, in particolare per perdite di dati, esportazioni difettose o risultati errati.
+- Misure, scale, diametri e raggi sono calcolati dai dati inseriti (risoluzione della scansione, calibrazione, scala scelta). Verificateli personalmente prima di usare disegni e tavole in pubblicazioni o relazioni.
+- I modelli di stile «Archäologie im Rheinland», «Bonner Jahrbücher» e «Kölner Jahrbuch» sono approssimazioni ricavate da pagine pubblicate. PotteryDrawer non è affiliato a queste pubblicazioni o ai loro editori, né da essi autorizzato o raccomandato; i nomi servono solo a descrivere l’impaginazione. Valgono sempre le norme redazionali aggiornate della rivista.
+- Eseguite regolarmente un backup dei file di progetto.
+
 ## Licenza e sostegno
 
 © 2026 Peter Meurer – software open source sotto la **GNU General Public License v3** (vedi [LICENSE](LICENSE)). Nessuna garanzia – l'uso è a proprio rischio.

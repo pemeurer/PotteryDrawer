@@ -109,6 +109,15 @@ tools/gen_i18n.py            generates js/i18n.js, --check verifies all translat
 
 Masaüstü sürümünün testleri: `python native/tests/test_<name>.py` (bazı testler depoda bulunmayan örnek taramalara ihtiyaç duyar). Çeviri denetimi: `python tools/gen_i18n.py --check`.
 
+## Sorumluluk reddi
+
+PotteryDrawer, satılabilirlik, belirli bir amaca uygunluk veya üçüncü kişi haklarını ihlal etmeme dahil olmak üzere açık ya da örtük hiçbir garanti olmaksızın “olduğu gibi” sunulmaktadır. Kullanım tamamen kendi sorumluluğunuzdadır.
+
+- Yazar, özellikle veri kaybı, hatalı dışa aktarımlar veya yanlış sonuçlar olmak üzere her türlü zarardan sorumlu tutulamaz.
+- Ölçüler, ölçekler, çaplar ve yarıçaplar sizin girdilerinizden (tarama çözünürlüğü, kalibrasyon, seçilen ölçek) hesaplanır. Çizimleri ve levhaları yayınlarda veya raporlarda kullanmadan önce lütfen kendiniz kontrol edin.
+- “Archäologie im Rheinland”, “Bonner Jahrbücher” ve “Kölner Jahrbuch” stil şablonları yayımlanmış sayfalardan türetilmiş yaklaşık uyarlamalardır. PotteryDrawer bu yayınlar veya yayıncıları ile bağlantılı değildir, onlar tarafından yetkilendirilmemiş veya önerilmemiştir; adlar yalnızca sayfa düzenini tanımlamak için kullanılır. Her zaman ilgili derginin güncel yazar yönergeleri esastır.
+- Proje dosyalarınızı düzenli olarak yedekleyin.
+
 ## Lisans ve destek
 
 © 2026 Peter Meurer – **GNU General Public License v3** kapsamında açık kaynak yazılım (bkz. [LICENSE](LICENSE)). Garanti yoktur – kullanım sorumluluğu size aittir.
