@@ -11,10 +11,14 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 
 from .geom import js_str
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # Projektordner
+if getattr(sys, 'frozen', False) and hasattr(sys, '_MEIPASS'):          # als gebautes Programm (PyInstaller)
+    ROOT = sys._MEIPASS
+else:
+    ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # Projektordner
 I18N_DIR = os.path.join(ROOT, 'i18n')
 
 _tables: dict = {}

@@ -10,6 +10,16 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 
+def _set_icon(app) -> None:
+    """Programmsymbol (native/assets/icon.png bzw. im gebauten Programm neben den Daten)."""
+    from PySide6.QtGui import QIcon
+    base = getattr(sys, '_MEIPASS', _HERE)
+    for p in (os.path.join(base, 'assets', 'icon.png'), os.path.join(_HERE, 'assets', 'icon.png')):
+        if os.path.isfile(p):
+            app.setWindowIcon(QIcon(p))
+            return
+
+
 def main(argv: list | None = None) -> int:
     from PySide6.QtWidgets import QApplication
     from scherben import i18n
@@ -22,6 +32,7 @@ def main(argv: list | None = None) -> int:
     app.setApplicationDisplayName('')
     i18n.init_ui_lang()                  # QSettings 'lang', sonst Systemsprache, sonst Deutsch
     apply_look(app)
+    _set_icon(app)
     win = MainWindow()
     win.show()
     if len(argv) > 1 and os.path.isfile(argv[1]):

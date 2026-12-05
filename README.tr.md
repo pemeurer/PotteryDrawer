@@ -20,6 +20,8 @@ PotteryDrawer, aynı işlevlere ve aynı proje biçimine sahip iki sürüm hâli
 - **Masaüstü sürümü (Python):** kendi penceresi olan bağımsız bir program (PySide6); tarayıcı gerekmez.
 - **Tarayıcı sürümü:** güncel her web tarayıcısında, yerel bir klasörden çevrimdışı olarak da çalışır.
 
+**İndirme:** Windows ve macOS için kullanıma hazır programlar [Releases](https://github.com/pemeurer/PotteryDrawer/releases/latest) bölümünde – Python kurulumu gerekmez.
+
 ![Standart stilde levha](docs/screenshots/01_tafel_standard.png)
 
 ## Özellikler

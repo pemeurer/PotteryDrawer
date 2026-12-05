@@ -20,6 +20,8 @@ PotteryDrawer existe en deux versions, avec les mêmes fonctions et le même for
 - **Version de bureau (Python) :** logiciel autonome avec sa propre fenêtre (PySide6), sans navigateur.
 - **Version navigateur :** fonctionne dans tout navigateur récent, y compris hors ligne depuis un dossier local.
 
+**Téléchargement :** des programmes prêts à l’emploi pour Windows et macOS sont disponibles sous [Releases](https://github.com/pemeurer/PotteryDrawer/releases/latest) – sans installation de Python.
+
 ![Planche dans le style standard](docs/screenshots/01_tafel_standard.png)
 
 ## Fonctions

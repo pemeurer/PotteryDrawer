@@ -1,0 +1,57 @@
+# Baut PotteryDrawer für Windows und macOS und veröffentlicht die Programme als GitHub-Release.
+# Auslöser: ein Versions-Tag (z. B. v1.0.0) – oder manuell unter "Actions" (dann nur als Artefakte).
+name: Programme bauen
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+          - os: macos-latest        # Apple Silicon (M1 und neuer)
+          - os: macos-15-intel      # Intel-Macs
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pakete installieren
+        run: python -m pip install --upgrade pip pyinstaller PySide6-Essentials numpy pillow
+      - name: Programm bauen
+        run: python native/build_app.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PotteryDrawer-${{ matrix.os }}
+          path: dist/*.zip
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') && !cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+          name: PotteryDrawer ${{ github.ref_name }}
+          body: |
+            **Windows:** `PotteryDrawer-Windows.zip` entpacken und `PotteryDrawer.exe` starten.
+            **macOS:** `PotteryDrawer-macOS-AppleSilicon.zip` (M1 und neuer) bzw. `PotteryDrawer-macOS-Intel.zip` entpacken, `PotteryDrawer.app` in „Programme“ ziehen. Beim ersten Start mit Rechtsklick → „Öffnen“ bestätigen (das Programm ist nicht von Apple signiert).
+
+            **Windows:** unzip `PotteryDrawer-Windows.zip` and run `PotteryDrawer.exe`.
+            **macOS:** unzip `PotteryDrawer-macOS-AppleSilicon.zip` (M1 and newer) or `PotteryDrawer-macOS-Intel.zip`, move `PotteryDrawer.app` to Applications. On first start, right-click → “Open” (the app is not signed by Apple).
+
+            © 2026 Peter Meurer – GNU GPL v3
