@@ -81,8 +81,9 @@ def test_window_basics():
     titles = [a.text() for a in w.menuBar().actions()]
     assert titles == ['Datei', 'Bearbeiten', 'Fund', 'Ansicht', 'Hilfe'], titles
     datei = [a.text().split('\t')[0] for a in w.menuBar().actions()[0].menu().actions() if not a.isSeparator()]
-    assert datei[:9] == ['Neues Projekt', 'Projekt öffnen…', 'Projekt speichern', 'Speichern unter…', 'Vorzeichnung importieren…',
-                         'Foto importieren…', 'Exportieren als SVG…', 'Exportieren als PNG…', 'Exportieren als JPG…'], datei
+    assert datei[:11] == ['Neues Projekt', 'Projekt öffnen…', 'Projekt speichern', 'Speichern unter…', 'Vorzeichnung importieren…',
+                          'Foto importieren…', 'DXF/DWG importieren…', 'Exportieren als SVG…', 'Exportieren als PNG…',
+                          'Exportieren als JPG…', 'Exportieren als DXF (CAD)…'], datei
     assert w.act_open.shortcut().toString() == 'Ctrl+O' and w.act_save.shortcut().toString() == 'Ctrl+S'
     assert [k.toString() for k in w.act_redo.shortcuts()] == ['Ctrl+Y', 'Ctrl+Shift+Z']
     assert w.act_help.shortcut().toString() == 'F1' and w.act_fit.shortcut().toString() == 'Ctrl+0'

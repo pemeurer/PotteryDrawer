@@ -102,6 +102,9 @@
         prev = q;
       }
     }
+    /* Gerade Segmente (entartete Griffe): Position(t) = lerp(a, b, t²(3−2t)). Der gefundene Anteil ist linear,
+       insertPoint/bez erwarten aber den Kurvenparameter – Umkehrung der Glättungsfunktion. */
+    if (best.seg >= 0 && isLine(segs[best.seg])) best.t = 0.5 - Math.sin(Math.asin(1 - 2 * Math.max(0, Math.min(1, best.t))) / 3);
     return best;
   };
 

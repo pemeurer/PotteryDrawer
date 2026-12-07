@@ -65,20 +65,22 @@ WIDTH_CHIPS = [0.25, 0.35, 0.5, 0.75, 1, 1.5]
 STROKE_SWATCHES = [INK, '#000000', '#6e6e6e', '#c0392b']
 FILL_SWATCHES = ['none', INK, '#8c8c8c', '#d0d0d0', '#ffffff']
 DASHES = [('solid', N_('durchgezogen')), ('dashed', N_('gestrichelt (ergänzt)')), ('dotted', N_('gepunktet'))]   # Anzeige mit t()
-TOOLS = ['select', 'direct', 'pen', 'free', 'line', 'rect', 'ellipse', 'fill', 'text', 'measure', 'hand']
-TOOLBAR = ['select', 'direct', None, 'pen', 'free', 'line', 'rect', 'ellipse', None, 'fill', 'text', 'measure', None, 'hand']
+TOOLS = ['select', 'direct', 'pen', 'free', 'line', 'rect', 'ellipse', 'fill', 'text', 'measure', 'erase', 'hand']
+TOOLBAR = ['select', 'direct', None, 'pen', 'free', 'line', 'rect', 'ellipse', None, 'fill', 'text', 'measure', 'erase', None, 'hand']
 KEYTOOLS = {'v': 'select', 'a': 'direct', 'p': 'pen', 'b': 'free', 'l': 'line', 'r': 'rect', 'e': 'ellipse', 'g': 'fill', 't': 'text', 'h': 'hand',
-            'm': 'measure'}
+            'm': 'measure', 'x': 'erase'}
 # Deutsche Quelltexte; angezeigt werden sie mit I18N.t() in der Sprache der Oberfläche
 TOOL_TITLES = {
     'select': N_('Auswahl (V)'), 'direct': N_('Direktauswahl – Punkte bearbeiten (A)'), 'pen': N_('Zeichenstift – Linien nachfahren (P)'),
     'free': N_('Freihand (B)'), 'line': N_('Linie (L)'), 'rect': N_('Rechteck (R)'), 'ellipse': N_('Ellipse / Kreis (E)'),
     'fill': N_('Fläche füllen (G)'), 'text': N_('Text (T)'), 'measure': N_('Messen – Länge von Linien und Abständen (M)'),
+    'erase': N_('Radieren/Schneiden – Linienstücke entfernen, Linien teilen (X)'),
     'hand': N_('Ansicht verschieben (H oder Leertaste)'),
 }
 HINTS = {
     'select': N_('Auswahl: Fund ziehen (rastet ein; Alt = frei, S = Einrasten aus) · Ecke ziehen = Maßstab ändern · Trennlinie ziehen = Sektor ändern'),
     'direct': N_('Direktauswahl: Punkte/Griffe ziehen · Segment ziehen = biegen, anklicken = wählen · Rahmen = Punkte wählen · Alt+Punkt = Griffe neu · Doppelklick = Punkt einfügen / Ecke↔Kurve · Entf = löschen'),
+    'erase': N_('Radieren: Rahmen über Linien ziehen = Teil darin entfernen · Klick auf eine Linie = dort teilen (Schere) · Alt+Klick = Segment entfernen'),
     'measure': N_('Messen: Linie anklicken = ihre Länge · Ziehen = Abstand · rastet an Punkten, Schnittpunkten und Linien ein (Alt = frei, ⇧ = 45°)'),
     'pen': N_('Zeichenstift: Klick = Ecke · Ziehen = Kurve · ⌫ = letzter Punkt · Enter/Doppelklick = fertig · Startpunkt = schließen · Linienende = fortsetzen/verbinden · auf Linie = Punkt +, auf Punkt = Punkt −'),
     'free': N_('Freihand: mit gedrückter Maustaste nachfahren'), 'line': N_('Linie ziehen (⇧ = 45°)'), 'rect': N_('Rechteck ziehen (⇧ = Quadrat)'),
@@ -351,7 +353,12 @@ class AppState:
         self.snap: bool = True                  # Einrasten beim Ziehen (S); die Oberfläche merkt es sich in QSettings
         self.ref_pt: int = 4                    # Bezugspunkt fürs Transformieren (0…8, 4 = Mitte); in QSettings gemerkt
         self.guides: list | None = None         # Hilfslinien beim Einrasten [{'x' oder 'y', 'a', 'b'}]
+        self.drag_hint: str | None = None       # Statushinweis des laufenden Ziehens (S.dragHint im JS)
+        self.warnings: list = []                # Grenzwarnungen der aktuellen Tafel [{'id','ch'?,'kind','no'}]
+        self.warn_idx: int = 0                  # nächster Eintrag beim Durchklicken der Warnungen
+        self.pending_toast: str | None = None   # Hinweis aus dem Modell (z. B. finish_pen), den die Zeichenfläche zeigt
         self.on_change: list[Callable[[str], None]] = []
+        check_boundaries(self)
 
     # --- Zugriff
     def page(self) -> dict:
@@ -412,6 +419,8 @@ class AppState:
     def commit(self, no_panel: bool = False) -> bool:
         """Aufräumen, Schnappschuss in den Verlauf (max. 300), Listener rufen. Liefert True bei Änderung."""
         self.cleanup()
+        sync_vessels(self)
+        check_boundaries(self)
         snap = self.snapshot()
         changed = False
         if self.hidx < 0 or self.history[self.hidx] != snap:
@@ -437,6 +446,7 @@ class AppState:
         self.sel['anchors'] = []
         self.sel['seg'] = None
         self.dirty = True
+        check_boundaries(self)
 
     def undo(self) -> None:
         if self.pen:
@@ -626,12 +636,18 @@ def label_obj(src, item: dict) -> dict | None:
 def vessel_refs(item: dict) -> dict:
     """Achse (Innen/Außen-Trennlinie) und Randhöhe eines ergänzten Gefäßes in Seiten-mm: {'axis', 'rim'} (None = keine)."""
     ax = rim = None
-    for c in item.get('ch', []):
-        if c.get('t') != 'path' or not c.get('gen') or len(c.get('pts') or []) != 2 or c.get('hidden'):
+    seen = False          # die Achse ist die erste senkrechte, nicht gestrichelte erzeugte Linie (vesselCore setzt sie
+    for c in item.get('ch', []):          # vor alle Konturen); ist sie ausgeblendet, gibt es keine Achse
+        if c.get('t') != 'path' or not c.get('gen') or len(c.get('pts') or []) != 2:
             continue
         a, b = c['pts'][0], c['pts'][1]
         if abs(a['x'] - b['x']) < 1e-6:
-            ax = to_page(item, a)['x']
+            if not seen and c.get('dash') != 'dashed':
+                seen = True
+                if not c.get('hidden'):
+                    ax = to_page(item, a)['x']
+        elif c.get('hidden'):
+            continue
         elif abs(a['y'] - b['y']) < 1e-6 and rim is None:
             rim = to_page(item, a)['y']
     return {'axis': ax, 'rim': rim}
@@ -1227,7 +1243,163 @@ def status_hint(state: AppState) -> str:
         h = I18N.t('Zeichnet in Fund {no} · N = neuer Fund', {'no': it.get('no') or I18N.t('(ohne Nr.)')}) + '  |  ' + h
     if state.tool == 'measure' and state.measure:
         h = measure_text(state, True)
+    if state.drag_hint:                         # Hinweis des laufenden Ziehens hat Vorrang (S.dragHint im JS)
+        h = state.drag_hint
     return h
+
+
+# ---------- Grenzwarnungen ----------
+WARN_KIND = {'frame': N_('kreuzt den Rahmen'), 'divider': N_('kreuzt eine Trennlinie'),
+             'vsplit': N_('kreuzt eine senkrechte Trennlinie')}
+
+
+def boundary_segs(state, pg: dict) -> list:
+    """Rahmenkanten, waagrechte Sektor-Trennlinien und senkrechte Trennlinien der Tafel als Strecken
+    [x0, y0, x1, y1, kind] – nur wenn die Tafel den Rahmen zeigt und der Stil die Linien zeichnet (boundarySegs im JS)."""
+    st, segs = ST(state), []
+    if not pg.get('showFrame'):
+        return segs
+    F = FRAME
+    x1, y1 = F['x'] + F['w'], F['y'] + F['h']
+    if st.get('frame'):
+        segs += [[F['x'], F['y'], x1, F['y'], 'frame'], [x1, F['y'], x1, y1, 'frame'],
+                 [x1, y1, F['x'], y1, 'frame'], [F['x'], y1, F['x'], F['y'], 'frame']]
+    for i, l in enumerate(layout(pg)):
+        if i > 0 and st.get('hlines'):
+            segs.append([F['x'], l['y0'], x1, l['y0'], 'divider'])
+        for c in cols(l['s']):
+            if c['split'] and st.get('vlines'):
+                segs.append([c['x0'], l['y0'], c['x0'], l['y1'], 'vsplit'])
+    return segs
+
+
+def poly_crosses(poly: list, sg: list, closed: bool) -> bool:
+    """Kreuzt der Linienzug (Seiten-mm) die Strecke sg (polyCrosses im JS)? Kanten, deren BBox die Strecke
+    (großzügig um 1e-6 mm erweitert; seg_x toleriert nur ~1e-9 relativ) nicht berührt, werden ohne seg_x
+    übersprungen – das ändert das Ergebnis nie, spart aber den teuren Schnittpunkttest."""
+    A, B = {'x': sg[0], 'y': sg[1]}, {'x': sg[2], 'y': sg[3]}
+    e = 1e-6
+    sx0, sx1 = min(sg[0], sg[2]) - e, max(sg[0], sg[2]) + e
+    sy0, sy1 = min(sg[1], sg[3]) - e, max(sg[1], sg[3]) + e
+    n = len(poly)
+    for i in range(n if closed else n - 1):
+        p = poly[i]
+        q = poly[(i + 1) % n]
+        px, py, qx, qy = p['x'], p['y'], q['x'], q['y']
+        if ((px < sx0 and qx < sx0) or (px > sx1 and qx > sx1)
+                or (py < sy0 and qy < sy0) or (py > sy1 and qy > sy1)):
+            continue
+        if seg_x(p, q, A, B):
+            return True
+    return False
+
+
+def child_hull_bbox(c: dict) -> dict | None:
+    """Konservative BBox eines Teils (lokal) OHNE Abflachen: Bilder über ihre gedrehten Ecken, Pfade über das
+    Kontrollpolygon (Anker- und Griffpunkte) – die Bezierkurve liegt stets in dessen konvexer Hülle, die BBox des
+    Kontrollpolygons ist also eine Obermenge der echten Kurven-BBox. O(Punkte) statt O(Punkte·Schritte)."""
+    if c.get('t') == 'img':
+        return G.poly_bbox(img_corners(c))
+    pts = c.get('pts') or []
+    if not pts:
+        return None
+    x0 = y0 = math.inf
+    x1 = y1 = -math.inf
+    for p in pts:
+        px, py = p['x'], p['y']
+        for qx, qy in ((px, py), (px + (p.get('ox') or 0), py + (p.get('oy') or 0)),
+                       (px + (p.get('ix') or 0), py + (p.get('iy') or 0))):
+            if qx < x0:
+                x0 = qx
+            if qx > x1:
+                x1 = qx
+            if qy < y0:
+                y0 = qy
+            if qy > y1:
+                y1 = qy
+    return {'x0': x0, 'y0': y0, 'x1': x1, 'y1': y1}
+
+
+def _hull_bbox_page(o: dict, hb: dict) -> dict:
+    s = isc(o)
+    return {'x0': o['x'] + hb['x0'] * s, 'y0': o['y'] + hb['y0'] * s,
+            'x1': o['x'] + hb['x1'] * s, 'y1': o['y'] + hb['y1'] * s}
+
+
+def _seg_overlaps(sg: list, b: dict) -> bool:
+    return (min(sg[0], sg[2]) <= b['x1'] and max(sg[0], sg[2]) >= b['x0']
+            and min(sg[1], sg[3]) <= b['y1'] and max(sg[1], sg[3]) >= b['y0'])
+
+
+def check_boundaries(state: AppState) -> None:
+    """Füllt state.warnings mit {'id', 'ch'?, 'kind', 'no'} für sichtbare Objekte der aktuellen Tafel, die eine
+    Sektorgrenze, senkrechte Trennlinie oder den Rahmen kreuzen (checkBoundaries im JS). Erlaubt bleibt es trotzdem.
+    Der BBox-Vorfilter nutzt für Funde die Kontrollpolygon-Hülle (child_hull_bbox) statt abgeflachter Kurven: sie ist
+    eine Obermenge der echten BBox, kann also nur Kandidaten HINZUFÜGEN – der exakte Kreuzungstest (poly_crosses auf
+    der bei 8 abgeflachten Kurve, identisch zum JS) entscheidet; die Warnliste bleibt byte-gleich zum JS, nur der
+    Vorfilter ist billig (Budget ~15 ms je commit, siehe test_warnungen.test_check_boundaries_budget)."""
+    pg = state.page()
+    segs = boundary_segs(state, pg)
+    out: list = []
+    state.warnings = out
+    state.warn_idx = 0
+    if not segs:
+        return
+    for o in pg['objs']:
+        if o.get('hidden'):
+            continue
+        if o.get('type') == 'item':
+            hulls = [child_hull_bbox(c) for c in o['ch']]
+            bb = None
+            for hb in hulls:
+                bb = G.union_bbox(bb, hb)
+            b = _hull_bbox_page(o, bb) if bb else {'x0': o['x'], 'y0': o['y'], 'x1': o['x'], 'y1': o['y']}
+        else:
+            b = obj_bbox(state, o)
+        near_segs = [sg for sg in segs if _seg_overlaps(sg, b)]
+        if not near_segs:
+            continue
+        if o.get('type') == 'item':
+            s = isc(o)                              # einmal je Fund statt je Punkt (to_page ruft sonst parse_scale)
+            ox, oy = o['x'], o['y']
+            for ci, c in enumerate(o['ch']):
+                if c.get('hidden'):
+                    continue
+                hb = hulls[ci]
+                if hb is None:
+                    continue
+                cb = _hull_bbox_page(o, hb)
+                child_segs = [sg for sg in near_segs if _seg_overlaps(sg, cb)]
+                if not child_segs:
+                    continue
+                if c.get('t') == 'img':
+                    pts8 = img_corners(c)
+                elif c.get('t') == 'path' and len(c.get('pts') or []) > 1:
+                    pts8 = G.flatten(c, 8)
+                else:
+                    continue
+                poly = [{'x': ox + q['x'] * s, 'y': oy + q['y'] * s} for q in pts8]   # = to_page(o, q)
+                kinds: dict = {}
+                for sg in child_segs:
+                    if sg[4] not in kinds and poly_crosses(poly, sg, c.get('t') == 'img' or bool(c.get('closed'))):
+                        kinds[sg[4]] = 1
+                        out.append({'id': o['id'], 'ch': c['id'], 'kind': sg[4], 'no': o.get('no')})
+        else:
+            kinds2: dict = {}
+            poly = [{'x': b['x0'], 'y': b['y0']}, {'x': b['x1'], 'y': b['y0']},
+                    {'x': b['x1'], 'y': b['y1']}, {'x': b['x0'], 'y': b['y1']}]
+            for sg in near_segs:
+                if sg[4] not in kinds2 and poly_crosses(poly, sg, True):
+                    kinds2[sg[4]] = 1
+                    out.append({'id': o['id'], 'kind': sg[4], 'no': None})
+
+
+def warn_label(state: AppState, w: dict) -> str:
+    """Eine Zeile je Warnung: „Fund 3 kreuzt den Rahmen“ bzw. „Text kreuzt eine Trennlinie“ (warnLabel im JS)."""
+    o = state.obj_by_id(w['id'])
+    name = I18N.t('Text') if o and o.get('type') == 'text' \
+        else I18N.t('Fund {no}', {'no': (o.get('no') if o else None) or I18N.t('(ohne Nr.)')})
+    return name + ' ' + I18N.t(WARN_KIND[w['kind']])
 
 
 # ---------- Messen (Lineal) ----------
@@ -1251,9 +1423,10 @@ def seg_x(a: dict, b: dict, c: dict, d: dict) -> dict | None:
     return None
 
 
-def measure_snap(state: AppState, p: dict, px: float, alt: bool = False) -> dict:
+def measure_snap(state: AppState, p: dict, px: float, alt: bool = False, excl: dict | None = None) -> dict:
     """Messpunkt einrasten: Ankerpunkt > Schnittpunkt > auf Linie (Fundlinien, Rahmen, Trennlinien).
-    Liefert {'p', 'kind' ('point'|'cross'|'line'|None), 'd'}."""
+    excl = {'c': Linie, 'i': Index}: der bewegte Punkt wird ausgenommen, die bewegte Linie liefert nur ihre übrigen
+    Punkte (keine Segmente). Liefert {'p', 'kind' ('point'|'cross'|'line'|None), 'd'}."""
     if not state.snap or alt:
         return {'p': p, 'kind': None}
     tol = SNAP_PX * px
@@ -1273,11 +1446,16 @@ def measure_snap(state: AppState, p: dict, px: float, alt: bool = False) -> dict
         for c in o['ch']:
             if c.get('t') != 'path' or c.get('hidden') or len(c['pts']) < 1:
                 continue
-            for a in c['pts']:
+            ex = excl is not None and excl.get('c') is c
+            for ai, a in enumerate(c['pts']):
+                if ex and excl.get('i') == ai:
+                    continue
                 A = to_page(o, a)
                 d = math.hypot(A['x'] - p['x'], A['y'] - p['y'])
                 if d <= tol and (not pt or d < pt['d']):
                     pt = {'p': A, 'kind': 'point', 'd': d}
+            if ex:                                      # die bewegte Linie selbst liefert nur ihre übrigen Punkte
+                continue
             poly = [to_page(o, q) for q in G.flatten(c, 16)]
             for i in range(len(poly) - 1):
                 add_seg(poly[i], poly[i + 1])
@@ -1368,10 +1546,13 @@ def measure_hit(state: AppState, p: dict, px: float) -> dict | None:
 
 # ---------- Aktiver Fund / neue Pfade ----------
 def active_item(state: AppState, p: dict) -> dict:
-    """Ausgewählter Fund oder neuer leerer Fund bei p (wird ausgewählt). Kein Commit."""
+    """Ausgewählter Fund oder neuer leerer Fund bei p (wird ausgewählt). Wer mehr als 5 mm außerhalb des gewählten
+    Fundes zu zeichnen beginnt, beginnt einen neuen Fund. Kein Commit."""
     it = state.sel_item()
     if it:
-        return it
+        bb, mg = item_bbox(it, False), 5
+        if bb['x0'] - mg <= p['x'] <= bb['x1'] + mg and bb['y0'] - mg <= p['y'] <= bb['y1'] + mg:
+            return it
     it = {'id': uid(), 'type': 'item', 'x': p['x'], 'y': p['y'], 'scale': state.page()['scale'], 'no': '', 'showScale': 'auto', 'ch': []}
     state.page()['objs'].append(it)
     state.sel = {'ids': [it['id']], 'child': None, 'anchors': [], 'seg': None}
@@ -1502,6 +1683,13 @@ def transform_item(state: AppState, it: dict, kind: str, deg: float = 0) -> None
             c['rot'] = -(c.get('rot') or 0)
         else:
             c['rot'] = (c.get('rot') or 0) + deg
+    prof = child_by_id(it, it['vprof']) if it.get('vprof') else None
+    if prof is not None and any(c is prof for c in lst):          # ganzer Fund oder gerade das Profil
+        if kind == 'flip':
+            it['profRight'] = not it.get('profRight')             # sync_vessels baut korrekt neu auf
+        else:
+            it['mirrorLive'] = False                              # gedreht: kein sinnvoller Neuaufbau
+            it['vsig'] = vessel_sig(it, prof)
     state.commit()
 
 
@@ -1552,6 +1740,13 @@ def rotate_obj(o: dict, deg: float, pv: dict) -> None:
             c['y'] = n['y'] - c['h'] / 2
             c['rot'] = norm_deg((c.get('rot') or 0) + deg)
         o['rot'] = norm_deg((o.get('rot') or 0) + deg)
+        if o.get('vprof'):
+            # Gedrehtes Gefäß: Neuaufbau würde Achse/Rand wieder senkrecht/waagerecht setzen -> Spiegelung aus,
+            # Signatur auffrischen, damit sync_vessels nichts umbaut
+            o['mirrorLive'] = False
+            prof = child_by_id(o, o['vprof'])
+            if prof:
+                o['vsig'] = vessel_sig(o, prof)
     else:
         dx, dy = o['x'] - pv['x'], o['y'] - pv['y']
         o['x'] = pv['x'] + dx * co - dy * si
@@ -1594,6 +1789,16 @@ def flip_obj(o: dict, vert: bool, pv: dict) -> None:
             c['flip'] = not c.get('flip')
             c['rot'] = norm_deg(180 - (c.get('rot') or 0) if vert else -(c.get('rot') or 0))
         o['rot'] = norm_deg(180 - (o.get('rot') or 0) if vert else -(o.get('rot') or 0))
+        if o.get('vprof'):
+            if vert:
+                # Kopfüber: Neuaufbau würde den Rand wieder oben ansetzen -> Spiegelung aus, Signatur auffrischen
+                o['mirrorLive'] = False
+                prof = child_by_id(o, o['vprof'])
+                if prof:
+                    o['vsig'] = vessel_sig(o, prof)
+            else:
+                # Profil zeigt jetzt zur anderen Seite: sync_vessels baut mit dem neuen profRight korrekt neu auf
+                o['profRight'] = not o.get('profRight')
     elif vert:
         o['y'] = 2 * pv['y'] - o['y']
     else:
@@ -1661,6 +1866,38 @@ def rot_handle_sel(b: dict, px: float) -> dict:
     return {'x': (b['x0'] + b['x1']) / 2, 'y': b['y0'] - 1.5 * px - 22 * px}
 
 
+def handle_set(state: AppState, c: dict) -> list:
+    """Sichtbare Bézier-Griffe wie in Illustrator: eigener Punkt beidseitig plus die zugewandten Nachbargriffe
+    (voriger Punkt: Ausgangsgriff, nächster Punkt: Eingangsgriff; geschlossene Pfade laufen um). handleSet im JS.
+    Liefert [{'i', 'ix', 'ox'}]."""
+    n = len(c.get('pts') or [])
+    m: dict = {}
+    for i in state.sel.get('anchors') or []:
+        if not 0 <= i < n:
+            continue
+        e = m.setdefault(i, {})
+        e['ix'] = True
+        e['ox'] = True
+        pv = (i - 1 + n) % n if c.get('closed') else i - 1
+        nx = (i + 1) % n if c.get('closed') else i + 1
+        if pv >= 0 and pv != i:
+            m.setdefault(pv, {})['ox'] = True
+        if nx < n and nx != i:
+            m.setdefault(nx, {})['ix'] = True
+    return [{'i': k, 'ix': bool(v.get('ix')), 'ox': bool(v.get('ox'))} for k, v in sorted(m.items())]
+
+
+def dia_handle(item: dict) -> dict | None:
+    """Äußeres Ende der Randlinie eines ergänzten Gefäßes (Seitenkoordinaten) samt lokaler Achsenlage
+    (diaHandle im JS): {'x', 'y', 'axL'} oder None."""
+    v = vessel_refs(item)
+    if v['axis'] is None or v['rim'] is None or not (num(item.get('dia'), 0) > 0):
+        return None
+    r = item['dia'] * 5 * isc(item)
+    x = v['axis'] - r if item.get('profRight') else v['axis'] + r
+    return {'x': x, 'y': v['rim'], 'axL': to_local(item, {'x': v['axis'], 'y': v['rim']})['x']}
+
+
 def cmd_flip_h(state: AppState) -> None:
     """Menü/Knopf „Horizontal spiegeln“: gewähltes Teil (Direktauswahl) oder ganze Auswahl. Commit."""
     sc = state.sel_child()
@@ -1706,14 +1943,52 @@ def replace_image(state: AppState, it: dict, c: dict, info: dict) -> str:
     return I18N.t('„{name}“ ersetzt das Bild an gleicher Stelle ({w} × {h} mm).', {'name': name, 'w': dec_ui(w, 0), 'h': dec_ui(hh, 0)})
 
 
-def build_vessel(state: AppState, it: dict) -> str:
-    """Gefäß ergänzen: Mittelachse, Randlinie und gespiegelte Außenkontur aus Profil + Durchmesser (cm).
-    Liefert die Erfolgsmeldung, wirft ValueError(deutsche Meldung) bei fehlendem Ø oder Profil. Commit."""
-    dia = num(it.get('dia'), 0)
-    if not (dia > 0):
-        raise ValueError(I18N.t('Bitte zuerst den Randdurchmesser (cm) eintragen.'))
+def js_json(v) -> str:
+    """JSON.stringify aus JavaScript (Zahlen wie String(number), keine Leerzeichen, null für None/NaN)."""
+    if v is None:
+        return 'null'
+    if isinstance(v, bool):
+        return 'true' if v else 'false'
+    if isinstance(v, (int, float)):
+        return js_str(v) if math.isfinite(v) else 'null'
+    if isinstance(v, str):
+        return json.dumps(v, ensure_ascii=False)
+    if isinstance(v, dict):
+        return '{' + ','.join(json.dumps(str(k), ensure_ascii=False) + ':' + js_json(x) for k, x in v.items()) + '}'
+    if isinstance(v, (list, tuple)):
+        return '[' + ','.join(js_json(x) for x in v) + ']'
+    return json.dumps(v, ensure_ascii=False)
+
+
+def vessel_parts(it: dict, prof: dict) -> list:
+    """Profilteile eines Gefäßes (vesselParts): das Hauptprofil plus alle als „Gehört zum Gefäßprofil“ markierten,
+    nicht erzeugten Linien (it.vparts) mit mindestens zwei Punkten."""
+    out = [prof]
+    for cid in it.get('vparts') or []:
+        c = child_by_id(it, cid)
+        if c and c is not prof and c.get('t') == 'path' and not c.get('gen') and len(c.get('pts') or []) >= 2:
+            out.append(c)
+    return out
+
+
+def vessel_sig(it: dict, prof: dict) -> str:
+    """Signatur von Profil(teilen) + Ø-Optionen (vesselSig im JS, gespeichert als item.vsig – austauschbar)."""
+    parts = vessel_parts(it, prof)
+    base = [prof['pts'], prof.get('closed'), it.get('dia'), it.get('diaUnsure'), it.get('profRight')]
+    if len(parts) > 1:
+        base.append([[c.get('id'), c['pts'], c.get('closed')] for c in parts[1:]])
+    return js_json(base)
+
+
+def vessel_profile(state: AppState, it: dict) -> dict | None:
+    """Profil für „Gefäß ergänzen“: gewählte (nicht erzeugte) Linie – außer einem Profilteil –, sonst item.vprof,
+    sonst die höchste Linie."""
     sc = state.sel_child()
-    prof = sc['ch'] if sc and sc['item'] is it and sc['ch'].get('t') == 'path' else None
+    prof = sc['ch'] if sc and sc['item'] is it and sc['ch'].get('t') == 'path' and not sc['ch'].get('gen') else None
+    if prof and it.get('vprof') and prof.get('id') in (it.get('vparts') or []):      # ein Teil ist nicht das Hauptprofil
+        prof = child_by_id(it, it['vprof']) or prof
+    if not prof and it.get('vprof'):
+        prof = child_by_id(it, it['vprof'])
     if not prof:
         best_h = None
         for c in it['ch']:
@@ -1724,48 +1999,79 @@ def build_vessel(state: AppState, it: dict) -> str:
             if prof is None or hh > best_h:
                 prof = c
                 best_h = hh
-    if not prof:
-        raise ValueError(I18N.t('Bitte zuerst das Profil (Schnitt) zeichnen.'))
-    it['ch'] = [c for c in it['ch'] if not c.get('gen')]
+    return prof
+
+
+def vessel_core(state: AppState, it: dict, prof: dict | None) -> bool:
+    """Achse, Randlinie und gespiegelte Außenkontur aus allen Profilteilen erzeugen (vesselCore, ohne Verlauf). Die Linien
+    tragen gen = Profil-ID und stehen direkt hinter dem Profil. Lücken zwischen den Teilen (z. B. Rand- und Bodenscherbe)
+    werden außen, innen und auf der Gegenseite gestrichelt ergänzt; ragt ein Teil über die Achse (z. B. ein Boden),
+    bekommt es clipX. Liefert False ohne Profil/Ø."""
+    dia = num(it.get('dia'), 0)
+    if not (dia > 0) or not prof or len(prof['pts']) < 2:
+        return False
+    pid = prof.get('id')
+    keep = [c for c in it['ch'] if not (c.get('gen') and (c.get('gen') is True or c.get('gen') == pid))]
+    at = next((k + 1 for k, c in enumerate(keep) if c is prof), 0)
     s = isc(it)
-    poly = G.flatten(prof, 24)
-    top = poly[0]
-    for q in poly:
-        if q['y'] < top['y'] - 1e-6 or (abs(q['y'] - top['y']) < 1e-6 and q['x'] < top['x']):
-            top = q
-    bb = G.poly_bbox(poly)
-    r = dia * 5
     right = bool(it.get('profRight'))
+    parts = vessel_parts(it, prof)
+    polys = []
+    for c in parts:
+        pl = G.flatten(c, 24)
+        polys.append(pl + [pl[0]] if c.get('closed') else pl)
+    top = polys[0][0]
+    bb = None
+    for pl in polys:
+        bb = G.union_bbox(bb, G.poly_bbox(pl))
+        for q in pl:
+            if q['y'] < top['y'] - 1e-6 or (abs(q['y'] - top['y']) < 1e-6 and (q['x'] > top['x'] if right else q['x'] < top['x'])):
+                top = q          # Außenkante der Randlippe: links beim Links-, rechts beim Rechtsprofil
+    r = dia * 5
     ax = top['x'] - r if right else top['x'] + r
 
     def mir(x):
         return 2 * ax - x
 
-    if prof.get('closed'):
-        poly.append(poly[0])
-    env = []
+    rows = []          # je Höhe: äußerste und innerste Kante über alle Teile, oder None in einer Lücke
     y = top['y']
     while y <= bb['y1'] + 1e-6:
-        ext = None
-        for i in range(len(poly) - 1):
-            a, b = poly[i], poly[i + 1]
-            if (a['y'] <= y <= b['y']) or (b['y'] <= y <= a['y']):
-                if abs(b['y'] - a['y']) < 1e-9:
-                    x = max(a['x'], b['x']) if right else min(a['x'], b['x'])
-                else:
-                    x = a['x'] + (y - a['y']) / (b['y'] - a['y']) * (b['x'] - a['x'])
-                if ext is None or (x > ext if right else x < ext):
-                    ext = x
-        if ext is not None:
-            env.append({'x': mir(ext), 'y': y})
+        ext = inn = None
+        for pl in polys:
+            for i in range(len(pl) - 1):
+                a, b = pl[i], pl[i + 1]
+                if (a['y'] <= y <= b['y']) or (b['y'] <= y <= a['y']):
+                    flat = abs(b['y'] - a['y']) < 1e-9
+                    if flat:
+                        x = max(a['x'], b['x']) if right else min(a['x'], b['x'])
+                    else:
+                        x = a['x'] + (y - a['y']) / (b['y'] - a['y']) * (b['x'] - a['x'])
+                    if ext is None or (x > ext if right else x < ext):
+                        ext = x
+                    xi = (min(a['x'], b['x']) if right else max(a['x'], b['x'])) if flat else x
+                    if inn is None or (xi < inn if right else xi > inn):
+                        inn = xi
+        rows.append(None if ext is None else {'y': y, 'ext': ext, 'inn': inn})
         y += 0.2
+    runs, cur = [], None
+    for rw in rows:
+        if not rw:
+            cur = None
+            continue
+        if cur is None:
+            cur = []
+            runs.append(cur)
+        cur.append(rw)
+    gen = []
 
-    def add(pts, closed=False):
-        p = new_path(state, pts, closed)
-        p['gen'] = True
+    def add(pts, dashed=False):
+        p = new_path(state, pts, False)
+        p['gen'] = pid
         p['fill'] = 'none'
-        p['dash'] = 'solid'
-        it['ch'].append(p)
+        p['dash'] = 'dashed' if dashed else 'solid'
+        p['stroke'] = prof.get('stroke') or INK
+        p['width'] = prof.get('width') or state.style.get('width')
+        gen.append(p)
 
     gap = min(r * 0.14, 14) if it.get('diaUnsure') else 0
     drop = 1.6 / s
@@ -1776,12 +2082,206 @@ def build_vessel(state: AppState, it: dict) -> str:
     else:
         add([G.pt(top['x'], top['y']), G.pt(mir(top['x']), top['y'])])
     add([G.pt(ax, top['y'] + (drop if gap else 0)), G.pt(ax, bb['y1'] + drop)])
-    if len(env) > 2:
-        add(G.smooth(G.rdp(env, 0.06), False, 40))
+    for k, run in enumerate(runs):
+        env = [{'x': mir(rw['ext']), 'y': rw['y']} for rw in run]
+        if len(env) > 2:
+            add(G.smooth(G.rdp(env, 0.06), False, 40))
+        if k + 1 < len(runs):          # Lücke bis zum nächsten Teil: gestrichelt ergänzen
+            A, B = run[-1], runs[k + 1][0]
+            add([G.pt(mir(A['ext']), A['y']), G.pt(mir(B['ext']), B['y'])], True)          # Gegenseite (Außenansicht)
+            add([G.pt(A['ext'], A['y']), G.pt(B['ext'], B['y'])], True)                    # Schnitt außen
+            if abs(A['inn'] - A['ext']) > 1e-6 or abs(B['inn'] - B['ext']) > 1e-6:
+                add([G.pt(A['inn'], A['y']), G.pt(B['inn'], B['y'])], True)                # Schnitt innen
+    # was von einem Profilteil über die Achse hinausragt (z. B. ein Boden), wird ausgeblendet;
+    # Linien, die kein Profilteil (mehr) sind, verlieren eine alte Ausblendung
+    for c in it['ch']:
+        if c.get('t') == 'path' and not c.get('gen') and not any(c is p for p in parts):
+            c.pop('clipX', None)
+    for c, pl in zip(parts, polys):
+        pb = G.poly_bbox(pl)
+        if (pb['x0'] < ax) if right else (pb['x1'] > ax):
+            c['clipX'] = {'x': ax, 'side': 'right' if right else 'left'}
+        else:
+            c.pop('clipX', None)
+    it['ch'] = keep[:at] + gen + keep[at:]
+    it['vprof'] = pid
+    it['vsig'] = vessel_sig(it, prof)
+    return True
+
+
+def toggle_vpart(state: AppState, it: dict, c: dict, on: bool) -> None:
+    """„Gehört zum Gefäßprofil“: Linie in it.vparts aufnehmen/entfernen; ohne Live-Spiegelung direkt neu aufbauen.
+    Kein Commit."""
+    cid = c.get('id')
+    vp = it['vparts'] = [i for i in (it.get('vparts') or []) if i != cid]
+    if on:
+        vp.append(cid)
+    if it.get('mirrorLive') is False:
+        pr = child_by_id(it, it.get('vprof'))
+        if pr:
+            vessel_core(state, it, pr)
+
+
+JOIN_NEED_AXIS = N_('Bitte zuerst beim oberen Fund „Achse & Spiegelung erzeugen“.')
+JOIN_DONE = N_('Zu einem Gefäß verbunden – Lücken im Umriss sind gestrichelt ergänzt.')
+
+
+def join_vessels(state: AppState) -> str | None:
+    """Mehrere Funde (z. B. Rand- und Bodenscherbe) an der gemeinsamen Achse zu einem Gefäß zusammenlegen (joinVessels).
+    Hauptfund = der oberste gewählte Fund mit Achse und Ø; die übrigen werden an dessen Achse ausgerichtet, ihre Linien
+    und Bilder übernommen (Linien als Profilteile) und die Funde entfernt. Commit. Liefert die Meldung (None bei < 2)."""
+    so = [o for o in state.sel_objs() if o.get('type') == 'item']
+    if len(so) < 2:
+        return None
+    cand = [o for o in so if o.get('vprof') and num(o.get('dia'), 0) > 0]
+    cand.sort(key=lambda o: item_bbox(o, True)['y0'])
+    if not cand:
+        return I18N.t(JOIN_NEED_AXIS)
+    prim = cand[0]
+    p_ax = vessel_refs(prim)['axis']
+    for o in so:
+        if o is prim:
+            continue
+        o_ax = vessel_refs(o)['axis']
+        shift = p_ax - o_ax if o_ax is not None and p_ax is not None else 0
+        f = isc(o) / isc(prim)
+        for c in o['ch']:
+            if c.get('gen'):
+                continue
+            nc = clone(c)
+            nc['id'] = uid()
+            nc.pop('clipX', None)
+            if nc.get('t') == 'path':
+                def mp(x, y, o=o, shift=shift):
+                    P0 = to_page(o, {'x': x, 'y': y})
+                    return to_local(prim, {'x': P0['x'] + shift, 'y': P0['y']})
+                G.map_path(nc, mp)
+            elif nc.get('t') == 'img':
+                P0 = to_page(o, {'x': nc['x'], 'y': nc['y']})
+                Q0 = to_local(prim, {'x': P0['x'] + shift, 'y': P0['y']})
+                nc['x'], nc['y'] = Q0['x'], Q0['y']
+                nc['w'] *= f
+                nc['h'] *= f
+            prim['ch'].append(nc)
+            if nc.get('t') == 'path' and nc.get('stroke') != 'none':
+                if not prim.get('vparts'):
+                    prim['vparts'] = []
+                prim['vparts'].append(nc['id'])
+        objs = state.page()['objs']
+        del objs[next(k for k, x in enumerate(objs) if x is o)]
+    state.sel = {'ids': [prim['id']], 'child': None, 'anchors': [], 'seg': None}
+    if prim.get('mirrorLive') is False:
+        pr = child_by_id(prim, prim.get('vprof'))
+        if pr:
+            vessel_core(state, prim, pr)
+    state.commit()
+    return I18N.t(JOIN_DONE)
+
+
+def offset_path(state: AppState, it: dict, c: dict, d: float) -> dict:
+    """Parallelkurve (offsetPath): Linie um d mm (Originalmaß) versetzen – zur Gefäßachse hin, sonst rechts der
+    Laufrichtung. Übernimmt Strich, Stärke und Strichart, ohne Füllung. Liefert den neuen Pfad (nicht eingefügt)."""
+    poly = G.flatten(c, 24)
+    v = vessel_refs(it)
+    ax_l = None
+    if v['axis'] is not None:
+        ax_l = to_local(it, {'x': v['axis'], 'y': v['rim'] if v['rim'] is not None else 0})['x']
+    n = len(poly)
+    out = []
+    for i in range(n):
+        p0, p1 = poly[max(0, i - 1)], poly[min(n - 1, i + 1)]
+        dx, dy = p1['x'] - p0['x'], p1['y'] - p0['y']
+        L = math.hypot(dx, dy) or 1
+        nx, ny = -dy / L * d, dx / L * d          # rechte Normale (y nach unten)
+        a = {'x': poly[i]['x'] + nx, 'y': poly[i]['y'] + ny}
+        b = {'x': poly[i]['x'] - nx, 'y': poly[i]['y'] - ny}
+        out.append(a if ax_l is None else (a if abs(a['x'] - ax_l) < abs(b['x'] - ax_l) else b))
+    np_ = new_path(state, G.smooth(G.rdp(out, max(0.03, d * 0.02)), bool(c.get('closed')), 60), c.get('closed'))
+    np_['stroke'] = c.get('stroke')
+    np_['width'] = c.get('width')
+    np_['dash'] = c.get('dash')
+    np_['fill'] = 'none'
+    return np_
+
+
+INNER_DONE = N_('Innenseite als Parallelkurve erzeugt – mit der Direktauswahl nachbearbeiten.')
+
+
+def add_inner_side(state: AppState, it: dict, c: dict, d: float) -> str | None:
+    """„Innenseite erzeugen …“: Parallelkurve direkt hinter der Linie einfügen und wählen. Commit. None bei d <= 0."""
+    if not (d > 0):
+        return None
+    np_ = offset_path(state, it, c, d)
+    idx = next(k for k, x in enumerate(it['ch']) if x is c)
+    it['ch'].insert(idx + 1, np_)
+    state.sel['child'] = {'item': it['id'], 'id': np_['id']}
+    state.commit()
+    return I18N.t(INNER_DONE)
+
+
+def build_vessel(state: AppState, it: dict) -> str:
+    """Gefäß ergänzen: Mittelachse, Randlinie und gespiegelte Außenkontur aus Profil + Durchmesser (cm).
+    Liefert die Erfolgsmeldung, wirft ValueError(deutsche Meldung) bei fehlendem Ø oder Profil. Commit."""
+    dia = num(it.get('dia'), 0)
+    if not (dia > 0):
+        raise ValueError(I18N.t('Bitte zuerst den Randdurchmesser (cm) eintragen.'))
+    prof = vessel_profile(state, it)
+    if not prof:
+        raise ValueError(I18N.t('Bitte zuerst das Profil (Schnitt) zeichnen.'))
+    vessel_core(state, it, prof)
     it['label'] = {'dx': 0, 'dy': 0}
     msg = I18N.t('Gefäß ergänzt (Ø {d} cm). Die neuen Linien lassen sich mit der Direktauswahl nachbearbeiten.', {'d': de(dia, 1)})
     state.commit()
     return msg
+
+
+def sync_vessels(state: AppState) -> None:
+    """Gegenseite automatisch nachführen, wenn sich Profil, Ø oder Optionen geändert haben (syncVessels, in commit())."""
+    for pg in state.doc['pages']:
+        for it in pg['objs']:
+            if it.get('type') != 'item' or not it.get('vprof') or it.get('mirrorLive') is False:
+                continue
+            prof = child_by_id(it, it['vprof'])
+            if not prof:
+                vp = it['vprof']
+                it['ch'] = [c for c in it['ch'] if c.get('gen') != vp]
+                for c in it['ch']:
+                    c.pop('clipX', None)
+                it.pop('vprof', None)
+                it.pop('vsig', None)
+                continue
+            if it.get('vsig') != vessel_sig(it, prof):
+                vessel_core(state, it, prof)
+
+
+DETACH_MSG = N_('Als eigener Fund herausgelöst – lässt sich jetzt einzeln greifen, verschieben und spiegeln.')
+
+
+def detach_child(state: AppState, it: dict, c: dict) -> str:
+    """Linie (samt ihrer erzeugten Linien) als eigenen Fund an gleicher Stelle herauslösen (detachChild). Der neue Fund
+    wird ausgewählt. Kein Commit. Liefert die Meldung."""
+    n = {'id': uid(), 'type': 'item', 'x': it['x'], 'y': it['y'], 'scale': it['scale'], 'no': '', 'showScale': 'auto', 'ch': []}
+    cid = c.get('id')
+    moving = [c] + [x for x in it['ch'] if x.get('gen') and x.get('gen') == cid]
+    it['ch'] = [x for x in it['ch'] if not any(x is m for m in moving)]
+    if it.get('vparts'):
+        it['vparts'] = [i for i in it['vparts'] if i != cid]
+    n['ch'] = moving
+    if it.get('vprof') == cid:
+        n['vprof'] = it['vprof']
+        for k in ('vsig', 'dia', 'diaUnsure', 'profRight'):          # wie im JS: undefined wird nicht gespeichert
+            if k in it:
+                n[k] = it[k]
+        it.pop('vprof', None)
+        it.pop('vsig', None)
+        for x in it['ch']:          # ohne Profil gibt es keine Achse mehr: übrige Teile nicht mehr ausblenden
+            x.pop('clipX', None)
+    else:
+        c.pop('clipX', None)
+    objs = state.page()['objs']
+    objs.insert(objs.index(it) + 1, n)
+    state.sel = {'ids': [n['id']], 'child': None, 'anchors': [], 'seg': None}
+    return I18N.t(DETACH_MSG)
 
 
 def calibrate_item(item: dict, a: dict, b: dict, real_mm: float) -> bool:
@@ -1940,24 +2440,13 @@ def bend_weights(t: float) -> tuple:
     return b1, b2, b1 * b1 + b2 * b2
 
 
-def bend_segment(s0: dict, s1: dict, o0: tuple, i1: tuple, sm0: bool, sm1: bool, dx: float, dy: float,
-                 b1: float, b2: float, den: float) -> None:
+def bend_segment(s0: dict, s1: dict, o0: tuple, i1: tuple, dx: float, dy: float, b1: float, b2: float, den: float) -> None:
     """Segment s0->s1 so biegen, dass der gezogene Kurvenpunkt um (dx, dy) (lokale mm) folgt; o0/i1 = Griffe beim
-    Drücken; glatte Nachbarpunkte (sm0/sm1) bleiben glatt (Gegengriff gespiegelt). Wie tools.direct.down im JS."""
+    Drücken. Nur dieses Segment ändert sich, die Griffe der Nachbarsegmente bleiben (wie tools.direct.down im JS)."""
     s0['ox'] = o0[0] + dx * b1 / den
     s0['oy'] = o0[1] + dy * b1 / den
     s1['ix'] = i1[0] + dx * b2 / den
     s1['iy'] = i1[1] + dy * b2 / den
-    if sm0:
-        l0 = math.hypot(s0.get('ix') or 0, s0.get('iy') or 0)
-        m0 = math.hypot(s0['ox'], s0['oy']) or 1
-        s0['ix'] = -s0['ox'] / m0 * l0
-        s0['iy'] = -s0['oy'] / m0 * l0
-    if sm1:
-        l1 = math.hypot(s1.get('ox') or 0, s1.get('oy') or 0)
-        m1 = math.hypot(s1['ix'], s1['iy']) or 1
-        s1['ox'] = -s1['ix'] / m1 * l1
-        s1['oy'] = -s1['iy'] / m1 * l1
 
 
 def pen_hover(state: AppState, p: dict, px: float) -> dict | None:
@@ -2051,6 +2540,150 @@ def split_at(it: dict, c: dict, i: int) -> None:
     it['ch'].insert(it['ch'].index(c) + 1, np_)
 
 
+# ---------- Radieren / Schneiden ----------
+ERASE_NONE = N_('Im Rahmen liegt keine Linie.')
+ERASE_MIRROR_OFF = N_('Automatische Spiegelung für diesen Fund ausgeschaltet, damit die radierte Gegenseite erhalten bleibt.')
+SPLIT_MSG = N_('Linie geteilt.')
+
+
+def split_by_removed(c: dict, removed: list) -> list:
+    """removed[i]: Segment i entfernen; liefert die verbleibenden Linienstücke (splitByRemoved). Das erste Stück
+    behält die ID, clipX entfällt."""
+    n = len(c['pts'])
+    seg_n = n if c.get('closed') else n - 1
+    if not any(removed):
+        return [c]
+    if all(removed):
+        return []
+    if c.get('closed'):
+        s0 = (removed.index(True) + 1) % seg_n
+        order = [(s0 + i) % seg_n for i in range(seg_n)]
+    else:
+        order = list(range(seg_n))
+    runs, cur = [], None
+    for si in order:
+        if removed[si]:
+            cur = None
+            continue
+        if cur is None:
+            cur = [clone(c['pts'][si])]
+            runs.append(cur)
+        cur.append(clone(c['pts'][(si + 1) % n]))
+    out = []
+    for k, r in enumerate(runs):
+        r[0]['ix'] = r[0]['iy'] = 0
+        r[-1]['ox'] = r[-1]['oy'] = 0
+        np_ = clone(c)
+        np_['pts'] = r
+        np_['closed'] = False
+        if k:
+            np_['id'] = uid()
+        np_.pop('clipX', None)
+        out.append(np_)
+    return out
+
+
+def erase_rect(state: AppState, m: dict) -> tuple:
+    """Radieren: alle Linienstücke im Rahmen m (Seiten-mm) entfernen (eraseRect). Linien werden an den Rahmenkanten
+    geteilt (Bisektion auf der Bézierkurve). Kein Commit. Liefert (Anzahl getroffener Linien, Meldung oder None)."""
+    touched = 0
+    mirror_off = []
+    for it in state.page()['objs']:
+        if it.get('type') != 'item' or it.get('hidden'):
+            continue
+        s = isc(it)
+        r = {'x0': (m['x0'] - it['x']) / s, 'y0': (m['y0'] - it['y']) / s, 'x1': (m['x1'] - it['x']) / s, 'y1': (m['y1'] - it['y']) / s}
+
+        def in_r(q, r=r):
+            return r['x0'] <= q['x'] <= r['x1'] and r['y0'] <= q['y'] <= r['y1']
+        out = []
+        for c in it['ch']:
+            if c.get('t') != 'path' or c.get('hidden') or len(c['pts']) < 2:
+                out.append(c)
+                continue
+            bb = child_bbox(c)
+            if bb['x1'] < r['x0'] or bb['x0'] > r['x1'] or bb['y1'] < r['y0'] or bb['y0'] > r['y1']:
+                out.append(c)
+                continue
+            w = clone(c)
+            i = guard = 0
+            while i < (len(w['pts']) if w.get('closed') else len(w['pts']) - 1) and guard < 400:     # an den Rahmenkanten teilen
+                sg = G.segments(w)[i]
+                _fl = [G.bez(sg, k / 16) for k in range(17)]
+                ln = sum(math.hypot(_fl[k + 1]['x'] - _fl[k]['x'], _fl[k + 1]['y'] - _fl[k]['y']) for k in range(16))
+                N = min(4000, max(48, math.ceil(ln / max(1e-3, 0.25 * min(r['x1'] - r['x0'], r['y1'] - r['y0'])))))
+                prev = in_r(G.bez(sg, 0))
+                cut = None
+                for k in range(1, N + 1):
+                    tk = k / N
+                    cur = in_r(G.bez(sg, tk))
+                    if cur != prev:
+                        lo, hi = (k - 1) / N, tk
+                        for _ in range(14):
+                            md = (lo + hi) / 2
+                            if in_r(G.bez(sg, md)) == prev:
+                                lo = md
+                            else:
+                                hi = md
+                        cc = (lo + hi) / 2
+                        if 1e-4 < cc < 1 - 1e-4:
+                            cut = cc
+                            break
+                        # Schnitt zu nah am Ankerpunkt: verwerfen und weitersuchen statt abzubrechen
+                    prev = cur
+                if cut is not None:
+                    G.insert_point(w, i, cut)
+                i += 1
+                guard += 1
+            removed = [in_r(G.bez(sg, 0.5)) for sg in G.segments(w)]
+            if not any(removed):
+                out.append(c)
+                continue
+            touched += 1
+            if c.get('gen') and it.get('mirrorLive') is not False and it.get('vprof'):
+                mirror_off.append(it)
+            out.extend(split_by_removed(w, removed))
+        it['ch'] = out
+    for it in mirror_off:
+        it['mirrorLive'] = False
+    return touched, (I18N.t(ERASE_MIRROR_OFF) if mirror_off else None)
+
+
+def erase_click(state: AppState, p: dict, px: float, alt: bool = False) -> str | None:
+    """Klick mit dem Radierer: Linie unter dem Zeiger dort teilen (Schere; nahe einem Ankerpunkt an diesem), Alt =
+    Segment entfernen. Kein Commit. Liefert None ohne Treffer, '' nach Alt+Klick, sonst die Meldung."""
+    hit = None
+    for o in reversed(state.page()['objs']):
+        if o.get('type') == 'item' and not o.get('hidden'):
+            c = hit_child(state, o, p, px)
+            if c and c.get('t') == 'path':
+                hit = (o, c)
+                break
+    if not hit:
+        return None
+    it, c = hit
+    nr = G.nearest(c, to_local(it, p))
+    if nr['seg'] < 0:
+        return None
+    if alt:
+        delete_segment(it, c, nr['seg'])
+        return ''
+    tt = nr['t'] - math.floor(nr['t'])
+    a0 = c['pts'][nr['seg']]
+    b0 = c['pts'][(nr['seg'] + 1) % len(c['pts'])]
+    chord = math.hypot(b0['x'] - a0['x'], b0['y'] - a0['y']) or 1.0
+    d_a = math.hypot(nr['x'] - a0['x'], nr['y'] - a0['y'])
+    d_b = math.hypot(nr['x'] - b0['x'], nr['y'] - b0['y'])
+    if d_a < 0.02 * chord or d_b < 0.02 * chord:          # nahe am Ankerpunkt: dort teilen (Abstand statt t-Wert)
+        idx = nr['seg'] if d_a <= d_b else (nr['seg'] + 1) % len(c['pts'])
+        if not c.get('closed') and idx in (0, len(c['pts']) - 1):
+            return None                                 # am offenen Linienende gibt es nichts zu teilen
+    else:
+        idx = G.insert_point(c, nr['seg'], tt)
+    split_at(it, c, idx)
+    return I18N.t(SPLIT_MSG)
+
+
 def continue_path(state: AppState, it: dict, c: dict, at_start: bool) -> str:
     """Offene Linie mit dem Zeichenstift weiterzeichnen (continuePath). Liefert die Meldung (Toast)."""
     if at_start:
@@ -2089,8 +2722,19 @@ def delete_selection(state: AppState) -> None:
 
 def re_id(o: dict) -> dict:
     o['id'] = uid()
-    for c in o.get('ch') or []:
-        c['id'] = uid()
+    if o.get('ch'):
+        mp = {}
+        for c in o['ch']:
+            ni = uid()
+            mp[c['id']] = ni
+            c['id'] = ni
+        for c in o['ch']:          # Verweise der Spiegelung mitnehmen (wie reId im JS)
+            if c.get('gen') and c['gen'] in mp:
+                c['gen'] = mp[c['gen']]
+        if o.get('vprof'):
+            o['vprof'] = mp.get(o['vprof'], o['vprof'])
+        if o.get('vparts'):
+            o['vparts'] = [mp.get(i, i) for i in o['vparts']]
     return o
 
 
@@ -2189,15 +2833,26 @@ def pen_back(state: AppState) -> None:
         state.cleanup()
 
 
-def finish_pen(state: AppState) -> None:
-    """Zeichenstift-Pfad abschließen, Fund auswählen, Commit."""
+PEN_VESSEL_HINT = N_('Neue Linie im Gefäß: Soll sie mitgespiegelt werden, rechts „Gehört zum Gefäßprofil“ anhaken.')
+
+
+def finish_pen(state: AppState) -> str | None:
+    """Zeichenstift-Pfad abschließen, Fund auswählen, Commit. Liefert den Hinweis (finishPen), wenn eine neue Linie in
+    ein Gefäß mit Achse gezeichnet wurde, sonst None."""
     if not state.pen:
-        return
+        return None
     it = state.obj_by_id(state.pen['item'])
+    pid = state.pen.get('path')
     state.pen = None
     if it:
         state.sel = {'ids': [it['id']], 'child': None, 'anchors': [], 'seg': None}
     state.commit()
+    if it and it.get('vprof') and pid != it.get('vprof'):
+        np2 = child_by_id(it, pid)
+        if np2 and not np2.get('gen'):
+            state.pending_toast = I18N.t(PEN_VESSEL_HINT)
+            return state.pending_toast
+    return None
 
 
 def toggle_vorlagen(state: AppState) -> str:
@@ -2258,6 +2913,7 @@ def switch_page(state: AppState, i: int) -> None:
         finish_pen(state)
     state.pi = max(0, min(i, len(state.doc['pages']) - 1))
     state.sel = empty_sel()
+    check_boundaries(state)
     state.notify('restore')
 
 
@@ -2405,6 +3061,35 @@ def place_image(state: AppState, asset_id: str, px_w: int, px_h: int, name: str,
     return {'item': item, 'known': known, 'w_real': w_real, 'h_real': h_real, 'message': msg}
 
 
+def place_image_in_item(state: AppState, item: dict, asset_id: str, px_w: int, px_h: int, name: str, role: str,
+                        dpi: float | None = None, asked_dpi: float | None = None, k: int = 0) -> dict:
+    """Bild als Teil eines vorhandenen Fundes einsetzen (importFiles mit Ziel): Originalgröße aus dpi (ab 150), sonst aus
+    asked_dpi (Std. 300); mittig auf dem Inhalt des Fundes (+k*4 mm). Wählt das Bild. Kein Commit. Liefert das Bild."""
+    if dpi and dpi >= 150:
+        w = px_w / dpi * 25.4
+    else:
+        d = asked_dpi if asked_dpi and asked_dpi > 0 else 300
+        w = px_w / d * 25.4
+    h = w * px_h / px_w
+    bl = item_bbox_local(item, True) or {'x0': 0, 'y0': 0, 'x1': 0, 'y1': 0}
+    img = {'id': uid(), 't': 'img', 'asset': asset_id, 'x': (bl['x0'] + bl['x1']) / 2 - w / 2 + k * 4,
+           'y': (bl['y0'] + bl['y1']) / 2 - h / 2 + k * 4, 'w': w, 'h': h, 'rot': 0, 'opacity': 1, 'role': role, 'name': name}
+    item['ch'].append(img)
+    state.sel = {'ids': [item['id']], 'child': {'item': item['id'], 'id': img['id']}, 'anchors': [], 'seg': None}
+    return img
+
+
+IMPORT_INTO_DONE = N_('In Fund {no} eingefügt – mit der Direktauswahl verschieben; die Mitte rastet an der Gefäßachse ein.')
+
+
+def finish_import_into(state: AppState, item: dict) -> str:
+    """Nach dem Einfügen in einen Fund: Direktauswahl, Vorlagen sichtbar, Commit. Liefert die Meldung."""
+    set_tool(state, 'direct')
+    state.show_vorlagen = True
+    state.commit()
+    return I18N.t(IMPORT_INTO_DONE, {'no': item.get('no') or I18N.t('(ohne Nr.)')})
+
+
 def finish_import(state: AppState, last_id: str | None, role: str) -> None:
     """Nach dem Import: letzten Fund wählen; Vorzeichnung -> Vorlagen sichtbar + Zeichenstift, sonst Auswahl. Commit."""
     if not last_id:
@@ -2416,6 +3101,148 @@ def finish_import(state: AppState, last_id: str | None, role: str) -> None:
     else:
         set_tool(state, 'select')
     state.commit()
+
+
+# ---------- DXF-Austausch (CAD) ----------
+def page_path(it: dict, c: dict) -> dict:
+    """Pfad in Papierkoordinaten (mm auf der Tafel) – pagePath im JS."""
+    w = clone(c)
+    G.map_path(w, lambda x, y: to_page(it, {'x': x, 'y': y}))
+    return w
+
+
+def dxf_export_data(state: AppState) -> dict:
+    """Daten für dxf.build wie exportDxf im JS: gewählte Funde in Originalgröße (1 Einheit = 1 mm am Original, Lage
+    zueinander wie auf der Tafel, Ebene „Fund <Nr.>“), sonst die ganze Tafel im Papiermaß (Rahmen, Funde,
+    Beschriftung, Texte). Liefert {'data', 'real', 'skipped_img', 'empty'}."""
+    pg = state.page()
+    so = [o for o in state.sel_objs() if o.get('type') == 'item']
+    real = len(so) > 0
+    paths, texts = [], []
+    skipped = 0
+
+    def add_path(c, pts, layer):
+        paths.append({'pts': pts, 'closed': bool(c.get('closed')), 'layer': layer,
+                      'dashed': c.get('dash') in ('dashed', 'dotted'), 'width_pt': c.get('width') or 0.5})
+    if real:
+        for it in so:
+            sc = isc(it)
+            ox, oy = it['x'] / sc, it['y'] / sc
+            layer = 'Fund ' + _js_string(it.get('no') or it.get('id'))
+            for c in it['ch']:
+                if c.get('hidden'):
+                    continue
+                if c.get('t') == 'img':
+                    skipped += 1
+                    continue
+                if c.get('t') != 'path' or len(c.get('pts') or []) < 2:
+                    continue
+                add_path(c, [{'x': q['x'] + ox, 'y': q['y'] + oy, 'ix': q.get('ix'), 'iy': q.get('iy'), 'ox': q.get('ox'),
+                              'oy': q.get('oy')} for q in c['pts']], layer)
+    else:
+        st = ST(state)
+        F = FRAME
+        for sg in boundary_segs(state, pg):
+            add_path({'closed': False}, [G.pt(sg[0], sg[1]), G.pt(sg[2], sg[3])], 'Rahmen')
+        for o in pg['objs']:
+            if o.get('hidden'):
+                continue
+            if o.get('type') == 'text':
+                texts.append({'x': o['x'], 'y': o['y'], 'text': _js_string(o.get('text') or ''), 'size_mm': (o.get('size') or 7) * PT,
+                              'rot_deg': o.get('rot') or 0, 'layer': 'Text'})
+                continue
+            layer = 'Fund ' + _js_string(o.get('no') or o.get('id'))
+            for c in o.get('ch') or []:
+                if c.get('hidden'):
+                    continue
+                if c.get('t') == 'img':
+                    skipped += 1
+                    continue
+                if c.get('t') != 'path' or len(c.get('pts') or []) < 2:
+                    continue
+                add_path(c, page_path(o, c)['pts'], layer)
+            lt = label_text(state, o)
+            if lt:
+                lp = label_pos(o, state)
+                texts.append({'x': lp['x'], 'y': lp['y'], 'text': lt, 'size_mm': st['labelSize'] * PT, 'rot_deg': 0, 'layer': 'Beschriftung'})
+        cap = caption_text(pg)
+        if cap:
+            texts.append({'x': F['x'], 'y': F['y'] + F['h'] + 6.6, 'text': cap.replace('\n', ' '), 'size_mm': st['capSize'] * PT,
+                          'rot_deg': 0, 'layer': 'Beschriftung'})
+    return {'data': {'units': 'mm', 'paths': paths, 'texts': texts}, 'real': real, 'skipped_img': skipped,
+            'empty': not paths and not texts}
+
+
+def dxf_export_name(state: AppState, real: bool) -> str:
+    """Vorgeschlagener Dateiname: <Funde|Tafel>_<n>.dxf (übersetzt wie im Browser)."""
+    return (I18N.t('Funde') if real else I18N.t('Tafel')) + '_' + _js_string(state.page().get('number')) + '.dxf'
+
+
+def dxf_export_message(name: str, real: bool, skipped_img: int) -> str:
+    msg = (I18N.t('DXF exportiert (ausgewählte Funde in Originalgröße): {name}', {'name': name}) if real
+           else I18N.t('DXF exportiert (Tafel im Papiermaß): {name}', {'name': name}))
+    return msg + (' ' + I18N.t('Bilder sind im DXF nicht enthalten.') if skipped_img else '')
+
+
+def dxf_place(state: AppState, res: dict, name: str, center: dict) -> dict | None:
+    """Gelesene DXF-Zeichnung (dxf.parse) als neuen Fund im Maßstab der Tafel um center (Seitenpunkt) anlegen, Texte als
+    Textobjekte; Auswahl, Werkzeug „Auswahl“, Commit (importDxf). Liefert {'item', 'message'} oder None ohne Inhalt."""
+    if not res.get('paths') and not res.get('texts'):
+        return None
+    pg = state.page()
+    sc = pg['scale']
+    s = parse_scale(sc)
+    bb = None
+    for p in res['paths']:
+        bb = G.union_bbox(bb, G.poly_bbox(G.flatten({'pts': p['pts'], 'closed': p.get('closed')}, 8)))
+    for q in res['texts']:
+        bb = G.union_bbox(bb, {'x0': q['x'], 'y0': q['y'], 'x1': q['x'], 'y1': q['y']})
+    it = {'id': uid(), 'type': 'item', 'x': center['x'] - ((bb['x0'] + bb['x1']) / 2) * s,
+          'y': center['y'] - ((bb['y0'] + bb['y1']) / 2) * s, 'scale': sc, 'no': '', 'showScale': 'auto', 'ch': []}
+    for p in res['paths']:
+        np_ = new_path(state, [{'x': q['x'], 'y': q['y'], 'ix': q.get('ix') or 0, 'iy': q.get('iy') or 0, 'ox': q.get('ox') or 0,
+                                'oy': q.get('oy') or 0} for q in p['pts']], p.get('closed'))
+        np_['fill'] = 'none'
+        if p.get('layer'):
+            np_['layer'] = p['layer']
+        it['ch'].append(np_)
+    pg['objs'].append(it)
+    for q in res['texts']:
+        pg['objs'].append({'id': uid(), 'type': 'text', 'x': it['x'] + q['x'] * s, 'y': it['y'] + q['y'] * s, 'text': q['text'],
+                           'size': max(2, G.js_round(q['size_mm'] * s / PT * 10) / 10), 'rot': q.get('rot_deg') or 0,
+                           'bold': False, 'italic': False, 'align': 'start', 'font': None})
+    state.sel = {'ids': [it['id']], 'child': None, 'anchors': [], 'seg': None}
+    set_tool(state, 'select')
+    state.commit()
+    msg = I18N.t('„{name}“: {n} Linien und {k} Texte importiert (Originalmaß, dargestellt M. {s}).',
+                 {'name': name, 'n': len(res['paths']), 'k': len(res['texts']), 's': sc})
+    if res.get('skipped'):
+        cnt: dict = {}
+        for k in res['skipped']:
+            cnt[k] = cnt.get(k, 0) + 1
+        msg += ' ' + I18N.t('Übersprungen: {list}', {'list': ', '.join(k + (' ×' + str(v) if v > 1 else '') for k, v in cnt.items())})
+    return {'item': it, 'message': msg}
+
+
+def dxf_decode(data: bytes) -> str:
+    """DXF-Bytes wie im Browser lesen: UTF-8 (BOM entfernt, Fehler -> U+FFFD), bei $DWGCODEPAGE ANSI_1252 oder
+    Ersatzzeichen als Windows-1252 (nicht belegte Bytes wie im WHATWG-Decoder als Steuerzeichen)."""
+    text = data.decode('utf-8', errors='replace')
+    if text.startswith('\ufeff'):
+        text = text[1:]
+    ver = re.search(r'\$ACADVER\s*\r?\n\s*1\s*\r?\n\s*(AC\d{4})', text[:4000])          # ab AC1021 (R2007) ist DXF immer UTF-8
+    if '\ufffd' in text or (re.search(r'\$DWGCODEPAGE[\s\S]{0,40}ANSI_1252', text[:4000]) and not (ver and ver.group(1) >= 'AC1021')):
+        if data.startswith(b'\xef\xbb\xbf'):
+            data = data[3:]
+        text = ''.join(data[i:i + 1].decode('cp1252', errors='strict') if data[i] not in (0x81, 0x8D, 0x8F, 0x90, 0x9D) else chr(data[i])
+                       for i in range(len(data))) if any(b in data for b in (b'\x81', b'\x8d', b'\x8f', b'\x90', b'\x9d')) \
+            else data.decode('cp1252')
+    return text
+
+
+def is_dwg(head: bytes, name: str) -> bool:
+    """Binäre DWG-Datei (Kennung AC10dd am Anfang) oder Endung .dwg."""
+    return bool(re.match(r'AC10\d\d', head[:16].decode('latin1'))) or name.lower().endswith('.dwg')
 
 
 # ---------- Projektdateien ----------

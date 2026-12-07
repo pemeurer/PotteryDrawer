@@ -20,6 +20,7 @@ _TYPING_SHORTCUTS_OK = ('Ctrl+O', 'Ctrl+S', 'Ctrl+Shift+S')       # wirken wie i
 from . import APP_NAME
 from . import i18n as I18N
 from . import imaging as I
+from . import dxf as DXF
 from . import model as M
 from . import render as R
 from .flags import flag_icon
@@ -55,6 +56,7 @@ ICONS = {
     'fill': '<path d="M5 13l7-8 7 8-7 6z" fill="#26231f"/><path d="M20 16c1.5 2 1.5 4 0 4s-1.5-2 0-4z"/>',
     'text': '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>',
     'measure': '<path d="M3 16.5L16.5 3l4.5 4.5L7 21z"/><path d="M7.5 12l2 2M10.5 9l2 2M13.5 6l2 2"/>',
+    'erase': '<path d="M14.5 4.5l5 5-9 9H6l-3-3z"/><path d="M9.5 9.5l5 5M10.5 18.5H21"/>',
     'hand': '<path d="M8 12V6a1.5 1.5 0 0 1 3 0v5V4.5a1.5 1.5 0 0 1 3 0V11V6a1.5 1.5 0 0 1 3 0v8c0 4-2.5 6-6 6-3 0-4.5-1.5-6.5-5'
             'L5 12.5c-.8-1.5 1.2-2.6 2.2-1.300z"/>',
 }
@@ -88,6 +90,9 @@ QWidget#quick QPushButton#primary, QPushButton#primary {{ background: {ACC}; col
     border-radius: 5px; padding: 4px 14px; }}
 QWidget#quick QPushButton#primary:hover {{ background: #a44a24; }}
 QWidget#quick QPushButton#toggle:checked {{ background: {ACC_SOFT}; border-color: {ACC}; color: {ACC}; }}
+QPushButton#warn {{ border: 1px solid #d9480f; background: #fdf0e7; color: #b23a0a; border-radius: 4px;
+    padding: 0 7px; font-size: 12px; font-family: 'Segoe UI Symbol'; }}
+QPushButton#warn:hover {{ background: #fbe2d2; }}
 QPushButton#credit {{ border: 0; background: transparent; color: #9a958c; font-size: 11px; padding: 0 2px; text-align: right; }}
 QPushButton#credit:hover {{ color: {ACC}; text-decoration: underline; }}
 QPushButton#paypal {{ border: 1px solid {LINE}; background: #ffffff; border-radius: 5px; padding: 5px 12px; color: {MUTE}; }}
@@ -138,7 +143,7 @@ def help_html() -> str:
          t('Zoomen')),
         (k(_key('Del')), t('Löschen'), _esc(t('Pfeiltasten')), t('0,1 mm schieben (⇧ = 1 mm)')),
         (k(t('Strg+←/→')), t('Auswahl drehen (15°, ⇧ = 1°)'), k(t('Strg+↑/↓')), t('Auswahl vergrößern/verkleinern (10 %, ⇧ = 1 %)')),
-        (k('M'), t('Messen (Länge, Abstand)'), '', ''),
+        (k('M'), t('Messen (Länge, Abstand)'), k('X'), t('Radieren/Schneiden')),
         (k('S'), t('Einrasten an/aus (Alt beim Ziehen = frei)'), k('F1'), t('Kurzanleitung & Tastenkürzel')),
         (k('N'), t('Neuer Fund beginnen'), k('O'), t('Vorzeichnungen ein/aus')),
         (_esc(t('Doppelklick')), t('Direktauswahl: Punkt einfügen / Ecke↔Kurve'), k('⇧'), t('45°-Raster, proportional')),
@@ -609,6 +614,8 @@ class MainWindow(QMainWindow):
             c.snapChanged.connect(self._on_snap)
         if hasattr(c, 'projectDropped'):                    # *.json auf die Zeichenfläche gezogen
             c.projectDropped.connect(lambda path: self._may_discard() and self.open_path(path))
+        if hasattr(c, 'dxfDropped'):                        # *.dxf / *.dwg auf die Zeichenfläche gezogen
+            c.dxfDropped.connect(self.import_dxf)
         self.panel.toast.connect(self.show_toast)
         self.panel.pagesChanged.connect(self._sync_tabs)
         self.state.on_change.append(self._on_state)
@@ -647,9 +654,11 @@ class MainWindow(QMainWindow):
         self.act_save_as = A(N_('Speichern unter…'), self.cmd_save_as, 'Ctrl+Shift+S')
         self.act_import_vorlage = A(N_('Vorzeichnung importieren…'), lambda: self.cmd_import('vorlage'))
         self.act_import_foto = A(N_('Foto importieren…'), lambda: self.cmd_import('foto'))
+        self.act_import_dxf = A(N_('DXF/DWG importieren…'), self.cmd_import_dxf)
         self.act_export_svg = A(N_('Exportieren als SVG…'), lambda: self.cmd_export('svg'))
         self.act_export_png = A(N_('Exportieren als PNG…'), lambda: self.cmd_export('png'))
         self.act_export_jpg = A(N_('Exportieren als JPG…'), lambda: self.cmd_export('jpg'))
+        self.act_export_dxf = A(N_('Exportieren als DXF (CAD)…'), self.cmd_export_dxf)
         self.act_quit = A(N_('Beenden'), self.close)
         self.act_undo = A(N_('Rückgängig'), self.cmd_undo, 'Ctrl+Z')
         self.act_redo = A(N_('Wiederholen'), self.cmd_redo, ['Ctrl+Y', 'Ctrl+Shift+Z'])
@@ -699,7 +708,8 @@ class MainWindow(QMainWindow):
                     m.addAction(a)
             return m
         menu(N_('Datei'), self.act_new, self.act_open, self.act_save, self.act_save_as, None, self.act_import_vorlage, self.act_import_foto,
-             None, self.act_export_svg, self.act_export_png, self.act_export_jpg, None, self.act_quit)
+             self.act_import_dxf, None, self.act_export_svg, self.act_export_png, self.act_export_jpg, self.act_export_dxf, None,
+             self.act_quit)
         menu(N_('Bearbeiten'), self.act_undo, self.act_redo, None, self.act_copy, self.act_cut, self.act_paste, self.act_paste_in_place,
              self.act_duplicate,
              self.act_delete, self.act_select_all, None, self.act_front, self.act_back)
@@ -827,6 +837,7 @@ class MainWindow(QMainWindow):
                 self._retr.remove(fn)
         self._tab_sig = None
         self._sync_tabs()
+        self._sync_warn()
         QTimer.singleShot(0, lambda: (not self._closing) and self._fit_tabs())   # Reiterbreite erst nach dem Neuzeichnen der Schrift stimmen
         self._toast.hide()                                                           # alte Meldung wäre noch in der vorigen Sprache
         self._sync_title()
@@ -931,6 +942,14 @@ class MainWindow(QMainWindow):
         self.tab_buttons: list = []
         self.btn_add_page = None
         bl.addWidget(self._tabs_area)
+        self._warn = QPushButton('')                    # Grenzwarnungen: kleiner orangener Knopf links in der Statusleiste
+        self._warn.setObjectName('warn')
+        self._warn.setFixedHeight(21)
+        self._warn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._warn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._warn.clicked.connect(lambda _=False: self.canvas.warn_click())
+        self._warn.hide()
+        bl.addWidget(self._warn)
         self._hint = ElideLabel()
         self._hint.setObjectName('status')
         self._hint.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
@@ -1042,6 +1061,12 @@ class MainWindow(QMainWindow):
             if self._may_discard():
                 self.open_path(paths[0])
             return
+        for p in paths:
+            if p.lower().endswith(('.dxf', '.dwg')):
+                self.import_dxf(p)
+        paths = [p for p in paths if not p.lower().endswith(('.dxf', '.dwg'))]
+        if not paths:
+            return
         box = QMessageBox(QMessageBox.Icon.Question, t('Bild importieren'),
                           t('{n} Datei(en): als Vorzeichnung zum Nachzeichnen oder als Fundfoto für die Tafel?', n=len(paths)),
                           QMessageBox.StandardButton.NoButton, self)
@@ -1120,6 +1145,7 @@ class MainWindow(QMainWindow):
         self._sync_tabs()
         self._sync_tool()
         self._sync_title()
+        self._sync_warn()
         if s.dirty and self.autosave_path and not self._closing:
             self._autosave_timer.start()
 
@@ -1128,6 +1154,15 @@ class MainWindow(QMainWindow):
         name = os.path.basename(s.file_path) if s.file_path else t('Unbenannt')
         self.setWindowTitle(f'{name}[*] – {APP_NAME}')
         self.setWindowModified(self.is_modified())
+
+    def _sync_warn(self) -> None:
+        """Warnknopf: „⚠︎ N“ (Textzeichen), Tooltip eine Zeile je Warnung; verborgen ohne Warnungen (updateWarnUI im JS)."""
+        ws = self.state.warnings
+        self._warn.setVisible(bool(ws))
+        if ws:
+            self._warn.setText('⚠︎ %d' % len(ws))
+            self._warn.setToolTip('\n'.join(M.warn_label(self.state, w) for w in ws) + '\n'
+                                  + t('Klick: betroffene Linie markieren (erlaubt bleibt es trotzdem)'))
 
     def _sync_tool(self, *_a) -> None:
         b = self.tool_buttons.get(self.state.tool)
@@ -1473,12 +1508,17 @@ class MainWindow(QMainWindow):
         return True
 
     # ----- Bilder importieren
-    def import_paths(self, paths: list, role: str, dpi_override: float | None = None, ask_dpi=None, at: dict | None = None) -> list:
+    def import_paths(self, paths: list, role: str, dpi_override: float | None = None, ask_dpi=None, at: dict | None = None,
+                     target_item_id: str | None = None) -> list:
         """Bilddateien als Vorzeichnung ('vorlage') oder Foto ('foto') auf die aktuelle Tafel setzen.
         dpi_override: Auflösung für Vorzeichnungen ohne dpi-Angabe; ask_dpi(name) -> dpi fragt stattdessen nach.
-        Liefert die neuen Funde."""
+        target_item_id: statt neuer Funde als Teile dieses Fundes einsetzen (mittig auf seinem Inhalt, Direktauswahl).
+        Liefert die neuen Funde (bzw. mit Ziel die eingesetzten Bilder)."""
         if self.canvas.is_pen_active():
             self.canvas.finish_pen()
+        tgt = self.state.obj_by_id(target_item_id) if target_item_id else None
+        if tgt is not None and tgt.get('type') == 'item':
+            return self._import_into(paths, role, tgt, dpi_override, ask_dpi)
         items, last_id, n = [], None, 0
         if at is None:
             try:
@@ -1513,6 +1553,119 @@ class MainWindow(QMainWindow):
             self.canvas.set_tool(self.state.tool)
             self._after(True)
         return items
+
+    def _import_into(self, paths: list, role: str, tgt: dict, dpi_override, ask_dpi) -> list:
+        imgs = []
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            for k, path in enumerate(paths):
+                name = os.path.basename(path)
+                try:
+                    info = I.import_image(path)
+                    dpi = dpi_override
+                    if not info.get('dpi_trusted') and dpi is None and ask_dpi is not None:
+                        QApplication.restoreOverrideCursor()
+                        try:
+                            dpi = ask_dpi(name)
+                        finally:
+                            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+                    aid = M.uid()
+                    while aid in self.state.assets:
+                        aid = M.uid()
+                    self.state.assets[aid] = M.Asset(info['data_url'], info['width'], info['height'])
+                    imgs.append(M.place_image_in_item(self.state, tgt, aid, info['width'], info['height'], info.get('name') or name, role,
+                                                      info.get('dpi') if info.get('dpi_trusted') else None, dpi, k))
+                except Exception as e:                      # unlesbare Datei u. Ä.
+                    self.show_toast(t('„{name}“: {msg}', name=name, msg=t(str(e) or 'Bild kann nicht gelesen werden')), 6000)
+        finally:
+            QApplication.restoreOverrideCursor()
+        msg = M.finish_import_into(self.state, tgt)
+        self.canvas.set_tool(self.state.tool)
+        self._after(True)
+        self.show_toast(msg, 6000)
+        return imgs
+
+    # ----- DXF (CAD)
+    def export_dxf(self, path: str) -> bool:
+        """Wie exportDxf im Browser: gewählte Funde in Originalgröße, sonst die ganze Tafel im Papiermaß, nach path
+        schreiben. Liefert False, wenn nichts zu exportieren war oder das Schreiben scheiterte."""
+        if self.canvas.is_pen_active():
+            self.canvas.finish_pen()
+        r = M.dxf_export_data(self.state)
+        if r['empty']:
+            self.show_toast(t('Nichts zu exportieren.'))
+            return False
+        try:
+            with open(path, 'w', encoding='utf-8', newline='') as f:
+                f.write(DXF.build(r['data']))
+        except OSError as e:
+            self.show_toast(t('Export fehlgeschlagen: {msg}', msg=str(e) or type(e).__name__), 6000)
+            return False
+        self.show_toast(M.dxf_export_message(os.path.basename(path), r['real'], r['skipped_img']), 6000)
+        return True
+
+    def cmd_export_dxf(self) -> None:
+        if self.canvas.is_pen_active():
+            self.canvas.finish_pen()
+        r = M.dxf_export_data(self.state)
+        if r['empty']:
+            self.show_toast(t('Nichts zu exportieren.'))
+            return
+        name = M.dxf_export_name(self.state, r['real'])
+        path, _f = QFileDialog.getSaveFileName(self, bare(t('Exportieren als DXF (CAD)…')), os.path.join(self._start_dir(), name),
+                                               'DXF (*.dxf)')
+        if not path:
+            return
+        if not os.path.splitext(path)[1]:
+            path += '.dxf'
+        self._remember_dir(path)
+        self.export_dxf(path)
+
+    def import_dxf(self, path: str) -> dict | None:
+        """Wie importDxf im Browser: DWG -> Hinweis; DXF lesen (UTF-8, sonst Windows-1252) und als neuen Fund in der
+        Ansichtsmitte im Maßstab der Tafel anlegen, Texte als Textobjekte. Liefert den neuen Fund oder None."""
+        name = os.path.basename(path)
+        try:
+            with open(path, 'rb') as f:
+                data = f.read()
+        except OSError as e:
+            self.show_toast('„' + name + '“: ' + (str(e) or type(e).__name__), 6000)
+            return None
+        if M.is_dwg(data[:16], name):
+            self.ask(t('DWG-Datei'), t('DWG ist ein geschlossenes Autodesk-Format, das sich nicht zuverlässig direkt lesen lässt. Bitte in '
+                                       'AutoCAD „Speichern unter → DXF“ wählen (oder mit dem kostenlosen ODA File Converter umwandeln) und die '
+                                       'DXF-Datei öffnen.'), [('ok', t('Verstanden'))])
+            return None
+        if self.canvas.is_pen_active():
+            self.canvas.finish_pen()
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)          # große Zeichnungen brauchen einige Sekunden
+        try:
+            try:
+                res = DXF.parse(M.dxf_decode(data))
+            except Exception as e:
+                self.show_toast('„' + name + '“: ' + (str(e) or type(e).__name__), 6000)
+                return None
+            try:
+                cx, cy = self.canvas.view_center()
+                center = {'x': float(cx), 'y': float(cy)}
+            except Exception:
+                center = {'x': M.PAGE['w'] / 2, 'y': M.PAGE['h'] / 2}
+            r = M.dxf_place(self.state, res, name, center)
+            if r is None:
+                self.show_toast(t('In „{name}“ wurden keine lesbaren Linien gefunden.', name=name), 6000)
+                return None
+            self.canvas.set_tool('select')
+            self._after(True)
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.show_toast(r['message'], 8000)
+        return r['item']
+
+    def cmd_import_dxf(self) -> None:
+        path, _f = QFileDialog.getOpenFileName(self, bare(t('DXF/DWG importieren…')), self._start_dir(), 'DXF / DWG (*.dxf *.dwg)')
+        if path:
+            self._remember_dir(path)
+            self.import_dxf(path)
 
     # ----- Export
     def export_pages(self, fmt: str, target: str, dpi: int = 300, vorlagen: bool = False, bg: bool = True, all_pages: bool = False) -> list:
@@ -1585,11 +1738,22 @@ class MainWindow(QMainWindow):
         return self.save_to(path)
 
     def cmd_import(self, role: str) -> None:
+        target = None
+        it = self.state.sel_item() if role == 'vorlage' else None
+        if it:                                   # Vorzeichnung in den gewählten Fund (z. B. die zugehörige Bodenscherbe)?
+            w = self.ask(t('Vorzeichnung importieren'),
+                         t('In den ausgewählten Fund {no} einfügen (z. B. die Skizze der zugehörigen Bodenscherbe) oder einen neuen Fund '
+                           'beginnen?', no=it.get('no') or t('(ohne Nr.)')),
+                         [('', t('Abbrechen')), ('neu', t('Neuer Fund')), ('fund', t('In den Fund'))])
+            if not w:
+                return
+            if w == 'fund':
+                target = it['id']
         title = bare(t('Vorzeichnung importieren…') if role == 'vorlage' else t('Foto importieren…'))
         paths, _f = QFileDialog.getOpenFileNames(self, title, self._start_dir(), image_filter())
         if paths:
             self._remember_dir(paths[0])
-            self.import_paths(paths, role, ask_dpi=self.prompt_dpi)
+            self.import_paths(paths, role, ask_dpi=self.prompt_dpi, target_item_id=target)
 
     def export_dialog(self, fmt: str = 'svg') -> ExportDialog:
         """Ein Exportdialog je Sitzung: Auflösung/Optionen bleiben erhalten, nur das Format wird gesetzt (wie im JS)."""

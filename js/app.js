@@ -324,6 +324,10 @@
       if (c.dash === 'dashed') a += ' stroke-dasharray="' + r3(1.3 / s) + ' ' + r3(0.9 / s) + '"';
       if (c.dash === 'dotted') a += ' stroke-dasharray="' + r3(0.01 / s) + ' ' + r3(0.7 / s) + '"';
     } else a += ' stroke="none"';
+    if (c.clipX) {          // über die Symmetrieachse hinausragender Teil (z. B. Boden) wird ausgeblendet
+      var cid = 'cx' + c.id, X = r3(c.clipX.x), BIG = 100000;
+      return '<clipPath id="' + cid + '"><rect x="' + (c.clipX.side === 'right' ? X : -BIG) + '" y="' + (-BIG) + '" width="' + (c.clipX.side === 'right' ? BIG : X + BIG) + '" height="' + 2 * BIG + '"/></clipPath><path' + a + op(c) + ' clip-path="url(#' + cid + ')"/>';
+    }
     return '<path' + a + op(c) + '/>';
   }
   function imgMarkup(c, exp) {
@@ -353,11 +357,12 @@
   function showsRadius(item) { return ST().radius !== 'off' && item.dia > 0 && item.showRadius !== false; }
   /* Achse (Innen/Außen-Trennlinie) und Randhöhe eines ergänzten Gefäßes in Seiten-mm */
   function vesselRefs(item) {
-    var ax = null, rim = null;
+    var ax = null, rim = null, seen = false;          // Achse = erste senkrechte, nicht gestrichelte erzeugte Linie (vesselCore setzt sie vor alle Konturen); ausgeblendet = keine Achse
     item.ch.forEach(function (c) {
-      if (c.t !== 'path' || !c.gen || c.pts.length !== 2 || c.hidden) return;
+      if (c.t !== 'path' || !c.gen || c.pts.length !== 2) return;
       var a = c.pts[0], b = c.pts[1];
-      if (Math.abs(a.x - b.x) < 1e-6) ax = toPage(item, a).x; else if (Math.abs(a.y - b.y) < 1e-6 && rim == null) rim = toPage(item, a).y;
+      if (Math.abs(a.x - b.x) < 1e-6) { if (!seen && c.dash !== 'dashed') { seen = true; if (!c.hidden) ax = toPage(item, a).x; } }
+      else if (!c.hidden && Math.abs(a.y - b.y) < 1e-6 && rim == null) rim = toPage(item, a).y;
     });
     return { axis: ax, rim: rim };
   }
@@ -507,21 +512,34 @@
       m += '<line x1="' + RH.x + '" y1="' + G2.y0 + '" x2="' + RH.x + '" y2="' + RH.y + '" stroke="' + SEL + '" stroke-width="' + u + '"/><circle cx="' + RH.x + '" cy="' + RH.y + '" r="' + 4.5 * u + '" fill="#fff" stroke="' + SEL + '" stroke-width="' + u + '"/>' +
         '<path d="M' + (RH.x - 2.4 * u) + ' ' + (RH.y + 0.8 * u) + 'a2.6 2.6 0 1 1 1.2 1.6" fill="none" stroke="' + SEL + '" stroke-width="' + 0.9 * u + '"/>';
       var rp = refPoint(gb); m += '<circle cx="' + rp.x + '" cy="' + rp.y + '" r="' + 2.2 * u + '" fill="' + SEL + '" opacity=".7"/>';
+      var one = selObjs().length === 1 ? selObjs()[0] : null;
+      if (one && one.type === 'item' && one.vprof && !S.sel.child) {
+        var dhh = diaHandle(one);
+        if (dhh) {
+          var k6 = 5 * u;
+          m += '<path d="M' + dhh.x + ' ' + (dhh.y - k6) + 'L' + (dhh.x + k6) + ' ' + dhh.y + 'L' + dhh.x + ' ' + (dhh.y + k6) + 'L' + (dhh.x - k6) + ' ' + dhh.y + 'Z" fill="#fff" stroke="#d9480f" stroke-width="' + 1.2 * u + '"/>' +
+            '<path d="M' + (dhh.x - 2.2 * u) + ' ' + dhh.y + 'h' + 4.4 * u + 'M' + (dhh.x - 1 * u) + ' ' + (dhh.y - 1.2 * u) + 'l-1.2 1.2 1.2 1.2M' + (dhh.x + 1 * u) + ' ' + (dhh.y - 1.2 * u) + 'l1.2 1.2-1.2 1.2" fill="none" stroke="#d9480f" stroke-width="' + u + '"/>';
+        }
+      }
     }
     if (ch) {
       var it = ch.item, c = ch.ch;
       if (c.t === 'path') {
         var s = isc(it);
         m += '<g transform="' + geoTransform(it) + '"><path d="' + G.pathD(c) + '" fill="none" stroke="' + SEL + '" stroke-width="' + u / s + '"/></g>';
-        if (S.tool === 'direct') c.pts.forEach(function (p, i) {
-          var P = toPage(it, p), on = S.sel.anchors.indexOf(i) >= 0;
-          if (on) [['ix', 'iy'], ['ox', 'oy']].forEach(function (k) {
-            if (!p[k[0]] && !p[k[1]]) return;
-            var H = toPage(it, { x: p.x + p[k[0]], y: p.y + p[k[1]] });
-            m += '<line x1="' + P.x + '" y1="' + P.y + '" x2="' + H.x + '" y2="' + H.y + '" stroke="' + SEL + '" stroke-width="' + u + '"/><circle cx="' + H.x + '" cy="' + H.y + '" r="' + 3 * u + '" fill="#fff" stroke="' + SEL + '" stroke-width="' + u + '"/>';
+        if (S.tool === 'direct') {
+          var HSd = {};
+          handleSet(c).forEach(function (hh) { HSd[hh.i] = hh; });
+          c.pts.forEach(function (p, i) {
+            var P = toPage(it, p), on = S.sel.anchors.indexOf(i) >= 0, hh = HSd[i];
+            if (hh) [['ix', 'iy', hh.ix], ['ox', 'oy', hh.ox]].forEach(function (k) {
+              if (!k[2] || (!p[k[0]] && !p[k[1]])) return;
+              var H = toPage(it, { x: p.x + p[k[0]], y: p.y + p[k[1]] });
+              m += '<line x1="' + P.x + '" y1="' + P.y + '" x2="' + H.x + '" y2="' + H.y + '" stroke="' + SEL + '" stroke-width="' + u + '"/><circle cx="' + H.x + '" cy="' + H.y + '" r="' + 3 * u + '" fill="#fff" stroke="' + SEL + '" stroke-width="' + u + '"/>';
+            });
+            m += sq(P, on ? SEL : '#fff');
           });
-          m += sq(P, on ? SEL : '#fff');
-        });
+        }
       } else {
         var cs = imgCorners(c).map(function (p) { return toPage(it, p); });
         m += '<polygon points="' + cs.map(function (p) { return p.x + ',' + p.y; }).join(' ') + '" fill="none" stroke="' + SEL + '" stroke-width="' + u + '"/>';
@@ -558,14 +576,16 @@
       if (hvv) $('stHint').textContent = t(PEN_HINT[hvv.kind]); else if (S.penHinted) updateStatus();
       S.penHinted = !!hvv;
     }
-    if (S.tool === 'measure') {
-      var MC = '#d9480f';
-      if (S.msnap) {
+    var MC = '#d9480f';
+    if (S.msnap) {
+      {
         var sp = S.msnap.p, k5 = 5 * u;
         if (S.msnap.kind === 'point') m += '<rect x="' + (sp.x - k5) + '" y="' + (sp.y - k5) + '" width="' + 2 * k5 + '" height="' + 2 * k5 + '" fill="none" stroke="' + MC + '" stroke-width="' + 1.5 * u + '"/>';
         else if (S.msnap.kind === 'cross') m += '<path d="M' + (sp.x - k5) + ' ' + (sp.y - k5) + 'L' + (sp.x + k5) + ' ' + (sp.y + k5) + 'M' + (sp.x - k5) + ' ' + (sp.y + k5) + 'L' + (sp.x + k5) + ' ' + (sp.y - k5) + '" stroke="' + MC + '" stroke-width="' + 1.5 * u + '"/>';
         else m += '<circle cx="' + sp.x + '" cy="' + sp.y + '" r="' + 4 * u + '" fill="none" stroke="' + MC + '" stroke-width="' + 1.5 * u + '"/>';
       }
+    }
+    if (S.tool === 'measure') {
       var ms = S.measure;
       if (ms && ms.path) {
         m += '<g transform="' + geoTransform(ms.item) + '"><path d="' + G.pathD(ms.path) + '" fill="none" stroke="' + MC + '" stroke-width="' + 3 * u / isc(ms.item) + '" opacity=".8"/></g>';
@@ -582,7 +602,7 @@
       var st = '" stroke="#e0218a" stroke-width="' + u + '" stroke-dasharray="' + 4 * u + ' ' + 2 * u + '"/>';
       m += g.x != null ? '<line x1="' + g.x + '" x2="' + g.x + '" y1="' + (g.a - 3) + '" y2="' + (g.b + 3) + st : '<line y1="' + g.y + '" y2="' + g.y + '" x1="' + (g.a - 3) + '" x2="' + (g.b + 3) + st;
     });
-    if (S.marquee) m += rect(S.marquee, 'stroke-dasharray="' + 3 * u + ' ' + 2 * u + '"');
+    if (S.marquee) m += S.marquee.erase ? '<rect x="' + S.marquee.x0 + '" y="' + S.marquee.y0 + '" width="' + (S.marquee.x1 - S.marquee.x0) + '" height="' + (S.marquee.y1 - S.marquee.y0) + '" fill="rgba(224,51,31,.08)" stroke="#e0331f" stroke-width="' + u + '" stroke-dasharray="' + 3 * u + ' ' + 2 * u + '"/>' : rect(S.marquee, 'stroke-dasharray="' + 3 * u + ' ' + 2 * u + '"');
     if (S.calib && S.calib.p1) {
       var c2 = S.calib.p2 || S.cursor || S.calib.p1;
       m += '<line x1="' + S.calib.p1.x + '" y1="' + S.calib.p1.y + '" x2="' + c2.x + '" y2="' + c2.y + '" stroke="#e0331f" stroke-width="' + 1.5 * u + '"/>';
@@ -597,6 +617,7 @@
   var HINTS = {
     select: N_('Auswahl: Fund ziehen (rastet ein; Alt = frei, S = Einrasten aus) · Ecke ziehen = Maßstab ändern · Trennlinie ziehen = Sektor ändern'),
     direct: N_('Direktauswahl: Punkte/Griffe ziehen · Segment ziehen = biegen, anklicken = wählen · Rahmen = Punkte wählen · Alt+Punkt = Griffe neu · Doppelklick = Punkt einfügen / Ecke↔Kurve · Entf = löschen'),
+    erase: N_('Radieren: Rahmen über Linien ziehen = Teil darin entfernen · Klick auf eine Linie = dort teilen (Schere) · Alt+Klick = Segment entfernen'),
     measure: N_('Messen: Linie anklicken = ihre Länge · Ziehen = Abstand · rastet an Punkten, Schnittpunkten und Linien ein (Alt = frei, ⇧ = 45°)'),
     pen: N_('Zeichenstift: Klick = Ecke · Ziehen = Kurve · ⌫ = letzter Punkt · Enter/Doppelklick = fertig · Startpunkt = schließen · Linienende = fortsetzen/verbinden · auf Linie = Punkt +, auf Punkt = Punkt −'),
     free: N_('Freihand: mit gedrückter Maustaste nachfahren'), line: N_('Linie ziehen (⇧ = 45°)'), rect: N_('Rechteck ziehen (⇧ = Quadrat)'),
@@ -606,7 +627,119 @@
     var it = selItem(), hint = S.calib ? t('Kalibrieren: zwei Punkte mit bekanntem Abstand anklicken (Esc = abbrechen)') : HINTS[S.tool] ? t(HINTS[S.tool]) : '';
     if (it && ['pen', 'free', 'line', 'rect', 'ellipse'].indexOf(S.tool) >= 0) hint = t('Zeichnet in Fund {no} · N = neuer Fund', { no: it.no || t('(ohne Nr.)') }) + '  |  ' + hint;
     if (S.tool === 'measure' && S.measure) hint = measureText(true);
+    if (S.dragHint) hint = S.dragHint;          // Hinweis des laufenden Ziehens hat Vorrang
     $('stHint').textContent = hint; $('stHint').title = hint;
+  }
+
+  /* Parallelkurve: Linie um d mm (Originalmaß) versetzen – zur Gefäßachse hin, sonst rechts der Laufrichtung */
+  function offsetPath(it, c, d) {
+    var poly = G.flatten(c, 24), v = vesselRefs(it), axL = null;
+    if (v.axis != null) axL = toLocal(it, { x: v.axis, y: v.rim != null ? v.rim : 0 }).x;
+    var n = poly.length, out = [];
+    for (var i = 0; i < n; i++) {
+      var p0 = poly[Math.max(0, i - 1)], p1 = poly[Math.min(n - 1, i + 1)];
+      var dx = p1.x - p0.x, dy = p1.y - p0.y, L = Math.hypot(dx, dy) || 1;
+      var nx = -dy / L * d, ny = dx / L * d;          // rechte Normale (y nach unten)
+      var a = { x: poly[i].x + nx, y: poly[i].y + ny }, b = { x: poly[i].x - nx, y: poly[i].y - ny };
+      out.push(axL == null ? a : (Math.abs(a.x - axL) < Math.abs(b.x - axL) ? a : b));
+    }
+    var np = newPath(G.smooth(G.rdp(out, Math.max(0.03, d * 0.02)), c.closed, 60), c.closed);
+    np.stroke = c.stroke; np.width = c.width; np.dash = c.dash; np.fill = 'none';
+    return np;
+  }
+
+  /* ---------- Grenzwarnungen ---------- */
+  function boundarySegs(pg) {
+    var st = ST(), segs = [];
+    if (!pg.showFrame) return segs;
+    var F = FRAME, x1 = F.x + F.w, y1 = F.y + F.h;
+    if (st.frame) segs.push([F.x, F.y, x1, F.y, 'frame'], [x1, F.y, x1, y1, 'frame'], [x1, y1, F.x, y1, 'frame'], [F.x, y1, F.x, F.y, 'frame']);
+    layout(pg).forEach(function (l, i) {
+      if (i > 0 && st.hlines) segs.push([F.x, l.y0, x1, l.y0, 'divider']);
+      cols(l.s).forEach(function (c) { if (c.split && st.vlines) segs.push([c.x0, l.y0, c.x0, l.y1, 'vsplit']); });
+    });
+    return segs;
+  }
+  function polyCrosses(poly, sg, closed) {
+    var A = { x: sg[0], y: sg[1] }, B = { x: sg[2], y: sg[3] };
+    for (var i = 0; i < poly.length - (closed ? 0 : 1); i++) {
+      if (segX(poly[i], poly[(i + 1) % poly.length], A, B)) return true;
+    }
+    return false;
+  }
+  /* Konservative BBox eines Teils (lokal) ohne Abflachen: Bilder über ihre Ecken, Pfade über das Kontrollpolygon
+     (die Bézierkurve liegt in dessen konvexer Hülle) – schnell genug für jede Bearbeitung auch auf vollen Tafeln */
+  function childHullBBox(c) {
+    if (c.t === 'img') return G.polyBBox(imgCorners(c));
+    if (!c.pts || !c.pts.length) return null;
+    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    c.pts.forEach(function (p) {
+      [[p.x, p.y], [p.x + (p.ox || 0), p.y + (p.oy || 0)], [p.x + (p.ix || 0), p.y + (p.iy || 0)]].forEach(function (q) {
+        if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1];
+      });
+    });
+    return { x0: x0, y0: y0, x1: x1, y1: y1 };
+  }
+  function segOverlaps(sg, b) { return Math.min(sg[0], sg[2]) <= b.x1 && Math.max(sg[0], sg[2]) >= b.x0 && Math.min(sg[1], sg[3]) <= b.y1 && Math.max(sg[1], sg[3]) >= b.y0; }
+  function hullPage(o, hb) { var s = isc(o); return { x0: o.x + hb.x0 * s, y0: o.y + hb.y0 * s, x1: o.x + hb.x1 * s, y1: o.y + hb.y1 * s }; }
+  function checkBoundaries() {
+    var pg = page(), segs = boundarySegs(pg), out = [];
+    S.warnings = out; S.warnIdx = 0;
+    if (!segs.length) return updateWarnUI();
+    pg.objs.forEach(function (o) {
+      if (o.hidden) return;
+      var hulls = null, b;
+      if (o.type === 'item') {
+        hulls = o.ch.map(childHullBBox); var bb = null; hulls.forEach(function (hb) { if (hb) bb = G.unionBBox(bb, hb); });
+        b = bb ? hullPage(o, bb) : { x0: o.x, y0: o.y, x1: o.x, y1: o.y };
+      } else b = objBBox(o);
+      var nearSegs = segs.filter(function (sg) { return segOverlaps(sg, b); });
+      if (!nearSegs.length) return;
+      if (o.type === 'item') {
+        o.ch.forEach(function (c, ci) {
+          if (c.hidden || !hulls[ci]) return;
+          var cb = hullPage(o, hulls[ci]);
+          if (!nearSegs.some(function (sg) { return segOverlaps(sg, cb); })) return;
+          var poly = c.t === 'img' ? imgCorners(c).map(function (q) { return toPage(o, q); }) : (c.t === 'path' && c.pts.length > 1 ? G.flatten(c, 8).map(function (q) { return toPage(o, q); }) : null);
+          if (!poly) return;
+          var kinds = {};
+          nearSegs.forEach(function (sg) { if (!kinds[sg[4]] && polyCrosses(poly, sg, c.t === 'img' || c.closed)) { kinds[sg[4]] = 1; out.push({ id: o.id, ch: c.id, kind: sg[4], no: o.no }); } });
+        });
+      } else {
+        var kinds2 = {};
+        nearSegs.forEach(function (sg) {
+          if (kinds2[sg[4]]) return;
+          var poly = [{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }];
+          if (polyCrosses(poly, sg, true)) { kinds2[sg[4]] = 1; out.push({ id: o.id, kind: sg[4], no: null }); }
+        });
+      }
+    });
+    updateWarnUI();
+  }
+  var WARN_KIND = { frame: N_('kreuzt den Rahmen'), divider: N_('kreuzt eine Trennlinie'), vsplit: N_('kreuzt eine senkrechte Trennlinie') };
+  function warnLabel(w) {
+    var o = objById(w.id), name = o && o.type === 'text' ? t('Text') : t('Fund {no}', { no: (o && o.no) || t('(ohne Nr.)') });
+    return name + ' ' + t(WARN_KIND[w.kind]);
+  }
+  function updateWarnUI() {
+    var el = $('stWarn'); if (!el) return;
+    var n = S.warnings.length;
+    el.hidden = !n;
+    if (n) {
+      el.textContent = '\u26A0\uFE0E ' + n;
+      el.title = S.warnings.map(warnLabel).join('\n') + '\n' + t('Klick: betroffene Linie markieren (erlaubt bleibt es trotzdem)');
+    }
+  }
+  function warnClick() {
+    if (!S.warnings.length) return;
+    var w = S.warnings[S.warnIdx % S.warnings.length]; S.warnIdx++;
+    var o = objById(w.id); if (!o) return checkBoundaries();
+    S.sel = { ids: [w.id], child: o.type === 'item' && w.ch ? { item: w.id, id: w.ch } : null, anchors: [] };
+    if (S.tool !== 'select' && S.tool !== 'direct') setTool('select');
+    var b = objBBox(o), r = svg.getBoundingClientRect();
+    if (b.x1 < S.view.x || b.y1 < S.view.y || b.x0 > S.view.x + r.width / S.view.z || b.y0 > S.view.y + r.height / S.view.z) zoomTo(b);
+    toast(warnLabel(w) + (S.warnings.length > 1 ? '  (' + ((S.warnIdx - 1) % S.warnings.length + 1) + '/' + S.warnings.length + ')' : ''));
+    render();
   }
 
   /* ---------- Verlauf ---------- */
@@ -623,6 +756,8 @@
   }
   function commit(noPanel) {
     cleanup();
+    syncVessels();
+    checkBoundaries();
     var snap = JSON.stringify({ doc: S.doc, pi: S.pi });
     if (hist[hidx] !== snap) { hist = hist.slice(0, hidx + 1); hist.push(snap); if (hist.length > 300) hist.shift(); hidx = hist.length - 1; autosave(); }
     if (!noPanel) lastPanelKey = '';
@@ -632,7 +767,7 @@
     var s = JSON.parse(hist[hidx]); S.doc = s.doc; S.pi = Math.min(s.pi, S.doc.pages.length - 1);
     S.pen = null; S.free = null; S.sel.ids = S.sel.ids.filter(objById);
     if (S.sel.child && !selChild()) S.sel.child = null;
-    S.sel.anchors = []; lastPanelKey = ''; buildTabs(); render(); updateButtons(); autosave();
+    S.sel.anchors = []; lastPanelKey = ''; checkBoundaries(); buildTabs(); render(); updateButtons(); autosave();
   }
   function undo() { if (S.pen) return penBack(); if (hidx > 0) { hidx--; restore(); } }
   function redo() { if (hidx < hist.length - 1) { hidx++; restore(); } }
@@ -678,6 +813,82 @@
 
   /* ---------- Datei: Projekt ---------- */
   function projectJson() { return JSON.stringify({ app: 'PotteryDrawer', version: 1, doc: S.doc, assets: usedAssets() }); }
+  /* ---------- DXF-Austausch (CAD) ---------- */
+  function pagePath(it, c) {          // Pfad in Papierkoordinaten (mm auf der Tafel)
+    var w = clone(c); G.mapPath(w, function (x, y) { return toPage(it, { x: x, y: y }); }); return w;
+  }
+  function exportDxf() {
+    var pg = page(), so = selObjs().filter(function (o) { return o.type === 'item'; }), real = so.length > 0, paths = [], texts = [], skippedImg = 0;
+    function addPath(c, pts, layer) { paths.push({ pts: pts, closed: !!c.closed, layer: layer, dashed: c.dash === 'dashed' || c.dash === 'dotted', width_pt: c.width || 0.5 }); }
+    if (real) {
+      // ausgewählte Funde in Originalgröße (1 Einheit = 1 mm am Original); Lage zueinander wie auf der Tafel
+      so.forEach(function (it) {
+        var s = isc(it), ox = it.x / s, oy = it.y / s, layer = 'Fund ' + (it.no || it.id);
+        it.ch.forEach(function (c) {
+          if (c.hidden) return;
+          if (c.t === 'img') { skippedImg++; return; }
+          if (c.t !== 'path' || c.pts.length < 2) return;
+          addPath(c, c.pts.map(function (q) { return { x: q.x + ox, y: q.y + oy, ix: q.ix, iy: q.iy, ox: q.ox, oy: q.oy }; }), layer);
+        });
+      });
+    } else {
+      // ganze Tafel im Papiermaß
+      var st = ST(), F = FRAME;
+      boundarySegs(pg).forEach(function (sg) { addPath({ closed: false }, [G.pt(sg[0], sg[1]), G.pt(sg[2], sg[3])], 'Rahmen'); });
+      pg.objs.forEach(function (o) {
+        if (o.hidden) return;
+        if (o.type === 'text') { texts.push({ x: o.x, y: o.y, text: String(o.text || ''), size_mm: (o.size || 7) * PT, rot_deg: o.rot || 0, layer: 'Text' }); return; }
+        var layer = 'Fund ' + (o.no || o.id);
+        o.ch.forEach(function (c) {
+          if (c.hidden) return;
+          if (c.t === 'img') { skippedImg++; return; }
+          if (c.t !== 'path' || c.pts.length < 2) return;
+          addPath(c, pagePath(o, c).pts, layer);
+        });
+        var lt = labelText(o);
+        if (lt) { var lp = labelPos(o); texts.push({ x: lp.x, y: lp.y, text: lt, size_mm: st.labelSize * PT, rot_deg: 0, layer: 'Beschriftung' }); }
+      });
+      var cap = captionText(pg);
+      if (cap) texts.push({ x: F.x, y: F.y + F.h + 6.6, text: cap.replace(/\n/g, ' '), size_mm: st.capSize * PT, rot_deg: 0, layer: 'Beschriftung' });
+    }
+    if (!paths.length && !texts.length) return toast(t('Nichts zu exportieren.'));
+    var txt = PD.DXF.build({ units: 'mm', paths: paths, texts: texts }), name = (real ? t('Funde') : t('Tafel')) + '_' + pg.number + '.dxf';
+    download(new Blob([txt], { type: 'application/dxf' }), name);
+    toast((real ? t('DXF exportiert (ausgewählte Funde in Originalgröße): {name}', { name: name }) : t('DXF exportiert (Tafel im Papiermaß): {name}', { name: name })) + (skippedImg ? ' ' + t('Bilder sind im DXF nicht enthalten.') : ''), 6000);
+  }
+  async function importDxf(f) {
+    var buf = await f.arrayBuffer(), head = new TextDecoder('latin1').decode(new Uint8Array(buf, 0, Math.min(16, buf.byteLength)));
+    if (/^AC10\d\d/.test(head) || /\.dwg$/i.test(f.name)) {
+      return ask(t('DWG-Datei'), t('DWG ist ein geschlossenes Autodesk-Format, das sich nicht zuverlässig direkt lesen lässt. Bitte in AutoCAD „Speichern unter → DXF“ wählen (oder mit dem kostenlosen ODA File Converter umwandeln) und die DXF-Datei öffnen.'), [['ok', t('Verstanden')]]);
+    }
+    var text = new TextDecoder('utf-8').decode(buf);
+    var ver = /\$ACADVER\s*\r?\n\s*1\s*\r?\n\s*(AC\d{4})/.exec(text.slice(0, 4000));          // ab AC1021 (R2007) ist DXF immer UTF-8
+    if (text.indexOf('\uFFFD') >= 0 || (/\$DWGCODEPAGE[\s\S]{0,40}ANSI_1252/.test(text.slice(0, 4000)) && !(ver && ver[1] >= 'AC1021'))) text = new TextDecoder('windows-1252').decode(buf);
+    var res = PD.DXF.parse(text);
+    if (!res.paths.length && !res.texts.length) return toast(t('In „{name}“ wurden keine lesbaren Linien gefunden.', { name: f.name }), 6000);
+    var pg = page(), sc = pg.scale, s = parseScale(sc), bb = null;
+    res.paths.forEach(function (p) { bb = G.unionBBox(bb, G.polyBBox(G.flatten({ pts: p.pts, closed: p.closed }, 8))); });
+    res.texts.forEach(function (q) { bb = G.unionBBox(bb, { x0: q.x, y0: q.y, x1: q.x, y1: q.y }); });
+    var r = svg.getBoundingClientRect(), cx = S.view.x + r.width / 2 / S.view.z, cy = S.view.y + r.height / 2 / S.view.z;
+    var it = { id: uid(), type: 'item', x: cx - ((bb.x0 + bb.x1) / 2) * s, y: cy - ((bb.y0 + bb.y1) / 2) * s, scale: sc, no: '', showScale: 'auto', ch: [] };
+    res.paths.forEach(function (p) {
+      var np = newPath(p.pts.map(function (q) { return { x: q.x, y: q.y, ix: q.ix || 0, iy: q.iy || 0, ox: q.ox || 0, oy: q.oy || 0 }; }), p.closed);
+      np.fill = 'none'; if (p.layer) np.layer = p.layer; it.ch.push(np);
+    });
+    pg.objs.push(it);
+    res.texts.forEach(function (q) {
+      pg.objs.push({ id: uid(), type: 'text', x: it.x + q.x * s, y: it.y + q.y * s, text: q.text, size: Math.max(2, Math.round(q.size_mm * s / PT * 10) / 10), rot: q.rot_deg || 0, bold: false, italic: false, align: 'start', font: null });
+    });
+    S.sel = { ids: [it.id], child: null, anchors: [] }; setTool('select'); commit();
+    var msg = t('„{name}“: {n} Linien und {k} Texte importiert (Originalmaß, dargestellt M. {s}).', { name: f.name, n: res.paths.length, k: res.texts.length, s: sc });
+    if (res.skipped && res.skipped.length) {
+      var cnt = {}; res.skipped.forEach(function (k) { cnt[k] = (cnt[k] || 0) + 1; });
+      msg += ' ' + t('Übersprungen: {list}', { list: Object.keys(cnt).map(function (k) { return k + (cnt[k] > 1 ? ' ×' + cnt[k] : ''); }).join(', ') });
+    }
+    toast(msg, 8000);
+  }
+  $('fileDxf').addEventListener('change', function () { var f = this.files[0]; this.value = ''; if (f) importDxf(f).catch(function (e) { toast('„' + f.name + '“: ' + e.message, 6000); }); });
+
   function download(blob, name) {
     var a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.appendChild(a); a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
@@ -745,8 +956,26 @@
   $('fileImg').addEventListener('change', function () {
     if (replaceTarget && this.files[0]) { var rt = replaceTarget; replaceTarget = null; replaceImage(rt.it, rt.c, this.files[0]); this.value = ''; this.multiple = true; }
   }, true);
-  async function importFiles(files, role, at) {
+  async function importFiles(files, role, at, target) {
     var n = 0, lastId = null;
+    var tgt = target ? objById(target) : null;
+    if (tgt) {
+      for (var k2 = 0; k2 < files.length; k2++) {
+        var f2 = files[k2];
+        try {
+          var li2 = await loadImageFile(f2), w2, known2 = !!li2.dpi;
+          if (known2) w2 = li2.w / li2.dpi * 25.4;
+          else { var d2 = num(prompt(t('„{name}“ enthält keine Scan-Auflösung.\nMit wie viel dpi wurde gescannt? (bestimmt die Originalgröße)', { name: f2.name }), '300'), 300); w2 = li2.w / d2 * 25.4; }
+          var h2 = w2 * li2.h / li2.w, bl = itemBBoxLocal(tgt, true) || { x0: 0, y0: 0, x1: 0, y1: 0 };
+          var img2 = { id: uid(), t: 'img', asset: li2.id, x: (bl.x0 + bl.x1) / 2 - w2 / 2 + k2 * 4, y: (bl.y0 + bl.y1) / 2 - h2 / 2 + k2 * 4, w: w2, h: h2, rot: 0, opacity: 1, role: role, name: f2.name };
+          tgt.ch.push(img2);
+          S.sel = { ids: [tgt.id], child: { item: tgt.id, id: img2.id }, anchors: [] };
+        } catch (e2) { toast('„' + f2.name + '“: ' + e2.message, 6000); }
+      }
+      setTool('direct'); S.showVorlagen = true; commit();
+      toast(t('In Fund {no} eingefügt – mit der Direktauswahl verschieben; die Mitte rastet an der Gefäßachse ein.', { no: tgt.no || t('(ohne Nr.)') }), 6000);
+      return;
+    }
     for (var k = 0; k < files.length; k++) {
       var f = files[k];
       try {
@@ -770,8 +999,8 @@
     }
     if (lastId) { S.sel = { ids: [lastId], child: null, anchors: [] }; if (role === 'vorlage') { S.showVorlagen = true; setTool('pen'); } else setTool('select'); commit(); }
   }
-  var pendingRole = 'vorlage';
-  $('fileImg').addEventListener('change', function () { if (!this.files.length) return; importFiles(Array.from(this.files), pendingRole); this.value = ''; });
+  var pendingRole = 'vorlage', pendingTarget = null;
+  $('fileImg').addEventListener('change', function () { if (!this.files.length) return; importFiles(Array.from(this.files), pendingRole, null, pendingTarget); pendingTarget = null; this.value = ''; });
   $('fileProj').addEventListener('change', function () { if (this.files[0]) openProject(this.files[0]); this.value = ''; });
 
   /* ---------- Export ---------- */
@@ -864,7 +1093,10 @@
   /* ---------- Aktiver Fund / neue Pfade ---------- */
   function activeItem(p) {
     var it = selItem();
-    if (it) return it;
+    if (it) {
+      var bb = itemBBox(it, false), mg = 5;          // außerhalb des gewählten Fundes beginnt ein neuer Fund
+      if (p.x >= bb.x0 - mg && p.x <= bb.x1 + mg && p.y >= bb.y0 - mg && p.y <= bb.y1 + mg) return it;
+    }
     it = { id: uid(), type: 'item', x: p.x, y: p.y, scale: page().scale, no: '', showScale: 'auto', ch: [] };
     page().objs.push(it); S.sel = { ids: [it.id], child: null, anchors: [] };
     return it;
@@ -913,6 +1145,7 @@
         c.flip = !c.flip; c.rot = normDeg(vert ? 180 - (c.rot || 0) : -(c.rot || 0));
       });
       o.rot = normDeg(vert ? 180 - (o.rot || 0) : -(o.rot || 0));
+      if (o.vprof && !vert) o.profRight = !o.profRight;          // damit syncVessels die gespiegelte Seite korrekt neu aufbaut
     } else if (vert) o.y = 2 * pv.y - o.y; else o.x = 2 * pv.x - o.x;
   }
   function rotateSel(deg, pv) { var so = selObjs(), b = selBBox(so); if (!b) return; pv = pv || refPoint(b); so.forEach(function (o) { rotateObj(o, deg, pv); }); commit(); }
@@ -921,9 +1154,29 @@
   function snapshot(objs) { return objs.map(function (o) { return clone(o); }); }
   function restoreSnap(objs, snap) { objs.forEach(function (o, i) { Object.keys(o).forEach(function (k) { delete o[k]; }); Object.assign(o, clone(snap[i])); }); }
   function rotHandleSel(b) { return { x: (b.x0 + b.x1) / 2, y: b.y0 - 1.5 * px() - 22 * px() }; }
+  /* Äußeres Ende der Randlinie eines ergänzten Gefäßes (Seitenkoordinaten) samt lokaler Achsenlage */
+  function diaHandle(it) {
+    var v = vesselRefs(it);
+    if (v.axis == null || v.rim == null || !(num(it.dia, 0) > 0)) return null;
+    var r = it.dia * 5 * isc(it), x = it.profRight ? v.axis - r : v.axis + r;
+    return { x: x, y: v.rim, axL: toLocal(it, { x: v.axis, y: v.rim }).x };
+  }
   tools.select = {
     down: function (p, e) {
       var pg = page(), it = selItem(), so = selObjs();
+      // 0) Durchmesser-Ziehgriff am äußeren Ende der Randlinie eines ergänzten Gefäßes
+      if (it && it.vprof && num(it.dia, 0) > 0 && !S.sel.child) {
+        var dh = diaHandle(it);
+        if (dh && near(p, dh, 8)) {
+          var prof0 = childById(it, it.vprof);
+          return startDrag(function (q, ev) {
+            var nd = Math.abs(toLocal(it, q).x - dh.axL) / 5;          // lokaler Radius in mm -> Ø in cm (r = Ø·5)
+            nd = ev.shiftKey ? Math.round(nd * 10) / 10 : Math.round(nd * 2) / 2;
+            if (nd >= 0.5 && Math.abs(nd - it.dia) > 1e-9) { it.dia = nd; if (prof0) vesselCore(it, prof0); render(); }
+            S.dragHint = t('Rand-Ø {d} cm  (⇧ = 1-mm-Schritte; Wert rechts unter „Gefäß ergänzen“)', { d: decUI(it.dia, 1) });
+          }, function () { commit(); });
+        }
+      }
       // 1) Auswahlrahmen: Drehgriff und Eckgriffe (Größe) – für ein oder mehrere Objekte
       if (so.length && !S.sel.child) {
         var gb0 = selBBox(so), pd = 1.5 * px(), b = { x0: gb0.x0 - pd, y0: gb0.y0 - pd, x1: gb0.x1 + pd, y1: gb0.y1 + pd };
@@ -933,7 +1186,7 @@
             var deg = (Math.atan2(q.y - pvr.y, q.x - pvr.x) - a0) * 180 / Math.PI;
             deg = ev.shiftKey ? Math.round(deg / 15) * 15 : Math.round(deg * 10) / 10;
             restoreSnap(so, snapR); so.forEach(function (o) { rotateObj(o, deg, pvr); });
-            $('stHint').textContent = t('Drehen um {deg}°  (⇧ = 15°-Schritte)', { deg: decUI(normDeg(deg), 1) });
+            S.dragHint = t('Drehen um {deg}°  (⇧ = 15°-Schritte)', { deg: decUI(normDeg(deg), 1) });
           }, function () { commit(); });
         }
         var cs = [[b.x0, b.y0, gb0.x1, gb0.y1], [b.x1, b.y0, gb0.x0, gb0.y1], [b.x1, b.y1, gb0.x0, gb0.y0], [b.x0, b.y1, gb0.x1, gb0.y0]];
@@ -943,8 +1196,8 @@
             var f = Math.max(0.01, Math.hypot(q.x - opp.x, q.y - opp.y) / d0);
             if (it && !ev.altKey) { var s = s0 * f; for (var k = 0; k < SCALES.length; k++) { var v = parseScale(SCALES[k]); if (Math.abs(s / v - 1) < 0.035) s = v; } f = s / s0; }
             restoreSnap(so, snapS); so.forEach(function (o) { scaleObj(o, f, opp); });
-            if (it) { it.scale = fmtScale(s0 * f); $('stHint').textContent = t('Maßstab {s}  (Alt = ohne Einrasten)', { s: it.scale }); }
-            else $('stHint').textContent = t('Größe {p} %', { p: decUI(f * 100, 1) });
+            if (it) { it.scale = fmtScale(s0 * f); S.dragHint = t('Maßstab {s}  (Alt = ohne Einrasten)', { s: it.scale }); }
+            else S.dragHint = t('Größe {p} %', { p: decUI(f * 100, 1) });
           }, function () { commit(); });
         }
       }
@@ -1087,7 +1340,7 @@
     return u >= -1e-9 && u <= 1 + 1e-9 && v >= -1e-9 && v <= 1 + 1e-9 ? { x: a.x + u * r.x, y: a.y + u * r.y } : null;
   }
   /* Messpunkt einrasten: Ankerpunkt > Schnittpunkt > auf Linie (Fundlinien, Rahmen, Trennlinien) */
-  function measureSnap(p, e) {
+  function measureSnap(p, e, excl) {          // excl: {c: Linie, i: Index} – bewegter Punkt bzw. Linie wird ausgenommen
     if (!S.snap || (e && e.altKey)) return { p: p, kind: null };
     var tol = 7 * px(), segs = [], pt = null, pg = page();
     function addSeg(a, b) { if (G.distSeg(p, a, b) <= tol * 4) segs.push([a, b]); }
@@ -1097,7 +1350,8 @@
       if (p.x < bb.x0 - tol * 4 || p.x > bb.x1 + tol * 4 || p.y < bb.y0 - tol * 4 || p.y > bb.y1 + tol * 4) return;
       o.ch.forEach(function (c) {
         if (c.t !== 'path' || c.hidden || c.pts.length < 1) return;
-        c.pts.forEach(function (a) { var A = toPage(o, a), d = Math.hypot(A.x - p.x, A.y - p.y); if (d <= tol && (!pt || d < pt.d)) pt = { p: A, kind: 'point', d: d }; });
+        c.pts.forEach(function (a, ai) { if (excl && excl.c === c && excl.i === ai) return; var A = toPage(o, a), d = Math.hypot(A.x - p.x, A.y - p.y); if (d <= tol && (!pt || d < pt.d)) pt = { p: A, kind: 'point', d: d }; });
+        if (excl && excl.c === c) return;          // die bewegte Linie selbst liefert nur ihre übrigen Punkte
         var poly = G.flatten(c, 16).map(function (q) { return toPage(o, q); });
         for (var i = 0; i < poly.length - 1; i++) addSeg(poly[i], poly[i + 1]);
       });
@@ -1165,14 +1419,28 @@
       });
     }
   };
+  /* Sichtbare Bézier-Griffe wie in Illustrator: eigener Punkt beidseitig plus die zugewandten Nachbargriffe */
+  function handleSet(c) {
+    var n = c.pts.length, map = {};
+    S.sel.anchors.forEach(function (i) {
+      if (i < 0 || i >= n) return;
+      (map[i] = map[i] || {}).ix = true; map[i].ox = true;
+      var pv = c.closed ? (i - 1 + n) % n : i - 1, nx = c.closed ? (i + 1) % n : i + 1;
+      if (pv >= 0 && pv !== i) (map[pv] = map[pv] || {}).ox = true;
+      if (nx < n && nx !== i) (map[nx] = map[nx] || {}).ix = true;
+    });
+    return Object.keys(map).map(function (k) { return { i: +k, ix: !!map[k].ix, ox: !!map[k].ox }; });
+  }
   tools.direct = {
     down: function (p, e) {
       var sc = selChild(), last = p, moved = false;
       if (sc && sc.ch.t === 'path') {
         var it = sc.item, c = sc.ch, i, k;
-        for (k = 0; k < S.sel.anchors.length; k++) {            // Griffe
-          var ai = S.sel.anchors[k], a = c.pts[ai];
+        var HS = handleSet(c);
+        for (k = 0; k < HS.length; k++) {            // Griffe (eigene und zugewandte der Nachbarn)
+          var ai = HS[k].i, a = c.pts[ai];
           for (var hi = 0; hi < 2; hi++) {
+            if (hi ? !HS[k].ox : !HS[k].ix) continue;
             var kx = hi ? 'ox' : 'ix', ky = hi ? 'oy' : 'iy', qx = hi ? 'ix' : 'ox', qy = hi ? 'iy' : 'oy';
             if ((a[kx] || a[ky]) && near(p, toPage(it, { x: a.x + a[kx], y: a.y + a[ky] }), 6)) {
               var smooth = (a[qx] || a[qy]) && Math.abs(a[kx] * a[qy] - a[ky] * a[qx]) < 1e-3 * Math.hypot(a[kx], a[ky]) * Math.hypot(a[qx], a[qy]) + 1e-9;
@@ -1196,10 +1464,16 @@
           S.sel.seg = null;
           if (e.shiftKey) { var at = S.sel.anchors.indexOf(i); if (at >= 0) S.sel.anchors.splice(at, 1); else S.sel.anchors.push(i); }
           else if (S.sel.anchors.indexOf(i) < 0) S.sel.anchors = [i];
-          return startDrag(function (q) {
-            var s = isc(it), dx = (q.x - last.x) / s, dy = (q.y - last.y) / s; last = q; moved = true;
-            S.sel.anchors.forEach(function (j) { c.pts[j].x += dx; c.pts[j].y += dy; });
-          }, function () { if (moved) commit(true); });
+          var a0x = c.pts[i].x, a0y = c.pts[i].y, starts = S.sel.anchors.map(function (j) { return { j: j, x: c.pts[j].x, y: c.pts[j].y }; }), ci = i;
+          return startDrag(function (q, ev) {
+            var s = isc(it), tgt = q;
+            if (!moved && near(q, p, 2)) return; moved = true;
+            var sn = measureSnap(q, ev, { c: c, i: ci });          // Linienenden, Punkte, Schnittpunkte und Linien
+            S.msnap = sn.kind ? sn : null; tgt = sn.p;
+            var L = toLocal(it, tgt), dx = L.x - a0x, dy = L.y - a0y;
+            starts.forEach(function (st0) { c.pts[st0.j].x = st0.x + dx; c.pts[st0.j].y = st0.y + dy; });
+            last = q;
+          }, function () { S.msnap = null; if (moved) commit(true); });
         }
       }
       if (sc && sc.ch.t === 'path' && !e.altKey && !e.shiftKey) {          // Segment ziehen = Kurve biegen, Klick = Segment wählen
@@ -1207,13 +1481,11 @@
         if (hs) {
           var cc = sc.ch, sit = sc.item, nn = cc.pts.length, s0 = cc.pts[hs.seg], s1 = cc.pts[(hs.seg + 1) % nn];
           var tt = Math.max(0.15, Math.min(0.85, hs.t)), b1 = 3 * (1 - tt) * (1 - tt) * tt, b2 = 3 * (1 - tt) * tt * tt, den = b1 * b1 + b2 * b2;
-          var o0 = { x: s0.ox, y: s0.oy }, i1 = { x: s1.ix, y: s1.iy }, sm0 = isSmooth(s0), sm1 = isSmooth(s1);
+          var o0 = { x: s0.ox, y: s0.oy }, i1 = { x: s1.ix, y: s1.iy };          // nur dieses Segment ändert sich, die Nachbarn bleiben
           return startDrag(function (q) {
             if (!moved && near(q, p, 3)) return; moved = true;
             var sk = isc(sit), dx = (q.x - p.x) / sk, dy = (q.y - p.y) / sk;
             s0.ox = o0.x + dx * b1 / den; s0.oy = o0.y + dy * b1 / den; s1.ix = i1.x + dx * b2 / den; s1.iy = i1.y + dy * b2 / den;
-            if (sm0) { var l0 = Math.hypot(s0.ix, s0.iy), m0 = Math.hypot(s0.ox, s0.oy) || 1; s0.ix = -s0.ox / m0 * l0; s0.iy = -s0.oy / m0 * l0; }
-            if (sm1) { var l1 = Math.hypot(s1.ox, s1.oy), m1 = Math.hypot(s1.ix, s1.iy) || 1; s1.ox = -s1.ix / m1 * l1; s1.oy = -s1.iy / m1 * l1; }
           }, function () { if (!moved) { S.sel.seg = hs.seg; S.sel.anchors = []; lastPanelKey = ''; } else commit(true); });
         }
       }
@@ -1251,16 +1523,34 @@
         });
       }
       if (!found) { S.sel.child = null; S.sel.anchors = []; var ho = hitObject(p); S.sel.ids = ho ? [ho.id] : []; return; }
+      if (found.ch.gen && found.item.vprof === found.ch.gen && found.item.mirrorLive !== false && childById(found.item, found.ch.gen)) {
+        found = { item: found.item, ch: childById(found.item, found.ch.gen) };
+        toast(t('Die Gegenseite folgt dem Profil automatisch – das Profil ist ausgewählt (abschaltbar mit „Gegenseite automatisch spiegeln“).'), 5000);
+      }
       if (!sc || sc.ch !== found.ch) {
         S.sel = { ids: [found.item.id], child: { item: found.item.id, id: found.ch.id }, anchors: [] };
         if (found.ch.t === 'path') S.style = { stroke: found.ch.stroke, width: found.ch.width, fill: found.ch.fill || 'none', dash: found.ch.dash || 'solid' };
       } else if (!e.shiftKey) S.sel.anchors = [];
-      startDrag(function (q) {
+      startDrag(function (q, ev) {
         if (!moved && !near(q, p, 3)) moved = true;
         if (!moved) return;
         var s = isc(found.item), dx = (q.x - last.x) / s, dy = (q.y - last.y) / s; last = q;
-        if (found.ch.t === 'img') { found.ch.x += dx; found.ch.y += dy; } else found.ch.pts.forEach(function (pt) { pt.x += dx; pt.y += dy; });
-      }, function () { if (moved) commit(true); });
+        if (found.ch.t === 'img') {
+          found.ch.x += dx; found.ch.y += dy;
+          S.guides = null;
+          if (S.snap && !ev.altKey) {
+            var vv = vesselRefs(found.item);
+            if (vv.axis != null) {
+              var cxP = toPage(found.item, { x: found.ch.x + found.ch.w / 2, y: 0 }).x, err = vv.axis - cxP;
+              if (Math.abs(err) <= 7 * px()) {
+                found.ch.x += err / s;
+                var bI = itemBBox(found.item, false);
+                S.guides = [{ x: vv.axis, a: bI.y0, b: bI.y1 }];
+              }
+            }
+          }
+        } else found.ch.pts.forEach(function (pt) { pt.x += dx; pt.y += dy; });
+      }, function () { S.guides = null; if (moved) commit(true); });
     },
     dbl: function (p) {
       var sc = selChild(); if (!sc || sc.ch.t !== 'path') return;
@@ -1299,6 +1589,7 @@
       if (!path) { it = activeItem(p); path = newPath([]); it.ch.push(path); S.pen = { item: it.id, path: path.id }; }
       if (path.pts.length >= 2 && near(p, toPage(it, path.pts[0]), 7)) { path.closed = true; return finishPen(); }
       if (e.shiftKey && path.pts.length) p = snap45(toPage(it, path.pts[path.pts.length - 1]), p);
+      else { var psn = measureSnap(p, e, { c: path, i: -1 }); p = psn.p; }
       var l = toLocal(it, p), a = G.pt(l.x, l.y); path.pts.push(a);
       S.pen.t = now; S.pen.lp = p;
       startDrag(function (q) {
@@ -1316,9 +1607,10 @@
   }
   function finishPen() {
     if (!S.pen) return;
-    var it = objById(S.pen.item); S.pen = null;
+    var it = objById(S.pen.item), pid = S.pen.path; S.pen = null;
     if (it) S.sel = { ids: [it.id], child: null, anchors: [] };
     commit();
+    if (it && it.vprof && pid !== it.vprof) { var np2 = childById(it, pid); if (np2 && !np2.gen) toast(t('Neue Linie im Gefäß: Soll sie mitgespiegelt werden, rechts „Gehört zum Gefäßprofil“ anhaken.'), 6000); }
   }
 
   tools.free = {
@@ -1334,9 +1626,15 @@
     }
   };
   function shapeTool(make) {
-    return { down: function (p) {
+    return { down: function (p, e) {
+      if (make.line) p = measureSnap(p, e).p;
       var it = activeItem(p), path = newPath([], false), a = toLocal(it, p); it.ch.push(path);
-      startDrag(function (q, ev) { make(path, a, toLocal(it, ev.shiftKey && make.line ? snap45(p, q) : q), ev.shiftKey); }, function (q) {
+      startDrag(function (q, ev) {
+        var tq = q;
+        if (make.line && !ev.shiftKey) { var sn = measureSnap(q, ev, { c: path, i: -1 }); S.msnap = sn.kind ? sn : null; tq = sn.p; }
+        make(path, a, toLocal(it, ev.shiftKey && make.line ? snap45(p, q) : tq), ev.shiftKey);
+      }, function (q) {
+        S.msnap = null;
         if (near(q, p, 3)) it.ch.splice(it.ch.indexOf(path), 1);
         commit();
       });
@@ -1353,6 +1651,90 @@
     if (sq) { rx = ry = Math.max(rx, ry); b = { x: a.x + 2 * rx * Math.sign(b.x - a.x || 1), y: a.y + 2 * ry * Math.sign(b.y - a.y || 1) }; }
     path.pts = G.ellipsePts((a.x + b.x) / 2, (a.y + b.y) / 2, rx, ry); path.closed = true;
   });
+  /* ---------- Radieren / Schneiden ---------- */
+  function splitByRemoved(c, removed) {          // removed[i]: Segment i entfernen; liefert die verbleibenden Linienstücke
+    var n = c.pts.length, segN = c.closed ? n : n - 1, order = [], i;
+    if (!removed.some(Boolean)) return [c];
+    if (removed.every(Boolean)) return [];
+    if (c.closed) { var s0 = (removed.indexOf(true) + 1) % segN; for (i = 0; i < segN; i++) order.push((s0 + i) % segN); }
+    else for (i = 0; i < segN; i++) order.push(i);
+    var runs = [], cur = null;
+    order.forEach(function (si) {
+      if (removed[si]) { cur = null; return; }
+      if (!cur) { cur = [clone(c.pts[si])]; runs.push(cur); }
+      cur.push(clone(c.pts[(si + 1) % n]));
+    });
+    return runs.map(function (r, k) {
+      r[0].ix = r[0].iy = 0; r[r.length - 1].ox = r[r.length - 1].oy = 0;
+      var np = clone(c); np.pts = r; np.closed = false; if (k) np.id = uid(); delete np.clipX;
+      return np;
+    });
+  }
+  function eraseRect(m) {
+    var touched = 0, mirrorOff = [];
+    page().objs.forEach(function (it) {
+      if (it.type !== 'item' || it.hidden) return;
+      var s = isc(it), r = { x0: (m.x0 - it.x) / s, y0: (m.y0 - it.y) / s, x1: (m.x1 - it.x) / s, y1: (m.y1 - it.y) / s };
+      function inR(q) { return q.x >= r.x0 && q.x <= r.x1 && q.y >= r.y0 && q.y <= r.y1; }
+      var out = [];
+      it.ch.forEach(function (c) {
+        if (c.t !== 'path' || c.hidden || c.pts.length < 2) { out.push(c); return; }
+        var bb = childBBox(c);
+        if (bb.x1 < r.x0 || bb.x0 > r.x1 || bb.y1 < r.y0 || bb.y0 > r.y1) { out.push(c); return; }
+        var w = clone(c), guard = 0;
+        for (var i = 0; i < (w.closed ? w.pts.length : w.pts.length - 1) && guard < 400; i++, guard++) {          // an den Rahmenkanten teilen
+          var sg = G.segments(w)[i], ln = 0, pv = G.bez(sg, 0), k2, q2;
+          for (k2 = 1; k2 <= 16; k2++) { q2 = G.bez(sg, k2 / 16); ln += Math.hypot(q2.x - pv.x, q2.y - pv.y); pv = q2; }
+          var N = Math.min(4000, Math.max(48, Math.ceil(ln / Math.max(1e-3, 0.25 * Math.min(r.x1 - r.x0, r.y1 - r.y0))))), prev = inR(G.bez(sg, 0)), cut = null;
+          for (var k = 1; k <= N; k++) {
+            var tk = k / N, cur = inR(G.bez(sg, tk));
+            if (cur !== prev) {
+              var lo = (k - 1) / N, hi = tk;
+              for (var it2 = 0; it2 < 14; it2++) { var md = (lo + hi) / 2; if (inR(G.bez(sg, md)) === prev) lo = md; else hi = md; }
+              var cc = (lo + hi) / 2;
+              if (cc > 1e-4 && cc < 1 - 1e-4) { cut = cc; break; }
+              prev = cur;          // Schnitt zu nah am Segmentende: weitersuchen statt abbrechen
+            }
+          }
+          if (cut != null) G.insertPoint(w, i, cut);
+        }
+        var segs = G.segments(w), removed = segs.map(function (sg) { return inR(G.bez(sg, 0.5)); });
+        if (!removed.some(Boolean)) { out.push(c); return; }
+        touched++; if (c.gen && it.mirrorLive !== false && it.vprof) mirrorOff.push(it);
+        splitByRemoved(w, removed).forEach(function (pc) { out.push(pc); });
+      });
+      it.ch = out;
+    });
+    mirrorOff.forEach(function (it) { it.mirrorLive = false; });
+    if (mirrorOff.length) toast(t('Automatische Spiegelung für diesen Fund ausgeschaltet, damit die radierte Gegenseite erhalten bleibt.'), 5000);
+    return touched;
+  }
+  tools.erase = {
+    down: function (p, e) {
+      var moved = false;
+      startDrag(function (q) {
+        if (!moved && !near(q, p, 3)) moved = true;
+        if (moved) S.marquee = { x0: Math.min(p.x, q.x), y0: Math.min(p.y, q.y), x1: Math.max(p.x, q.x), y1: Math.max(p.y, q.y), erase: true };
+      }, function () {
+        var m = S.marquee; S.marquee = null;
+        if (moved && m) { if (eraseRect(m)) commit(); else toast(t('Im Rahmen liegt keine Linie.')); return; }
+        // Klick: Linie hier teilen (Schere), Alt = Segment entfernen
+        var o = page().objs, hit = null;
+        for (var i = o.length - 1; i >= 0 && !hit; i--) if (o[i].type === 'item' && !o[i].hidden) { var c = hitChild(o[i], p); if (c && c.t === 'path') hit = { it: o[i], c: c }; }
+        if (!hit) return;
+        var nr = G.nearest(hit.c, toLocal(hit.it, p)); if (nr.seg < 0) return;
+        if (e.altKey) { deleteSegment(hit.it, hit.c, nr.seg); commit(); return; }
+        var tt = nr.t - Math.floor(nr.t), idx;
+        var sa = hit.c.pts[nr.seg], sb = hit.c.pts[(nr.seg + 1) % hit.c.pts.length], chord = Math.hypot(sb.x - sa.x, sb.y - sa.y) || 1;
+        var dA = Math.hypot(nr.x - sa.x, nr.y - sa.y), dB = Math.hypot(nr.x - sb.x, nr.y - sb.y);
+        if (dA < 0.02 * chord || dB < 0.02 * chord) idx = dA <= dB ? nr.seg : (nr.seg + 1) % hit.c.pts.length;          // nahe am Ankerpunkt: dort teilen (Abstand statt t-Wert)
+        else idx = G.insertPoint(hit.c, nr.seg, tt);
+        if (!hit.c.closed && (idx <= 0 || idx >= hit.c.pts.length - 1)) return render();          // am Linienende gibt es nichts zu teilen
+        splitAt(hit.it, hit.c, idx); commit();
+        toast(t('Linie geteilt.'));
+      });
+    }
+  };
   tools.text = {
     down: function (p) {
       var to = { id: uid(), type: 'text', x: p.x, y: p.y, text: tp('Text'), size: SZ.label, bold: false, italic: false, align: 'start', font: null };
@@ -1424,9 +1806,10 @@
     $('stPos').textContent = de(p.x, 1) + ' / ' + de(p.y, 1) + ' mm';
     if (S.drag) { S.drag.move(p, e); if (S.drag.move && (S.space || e.buttons & 6 || S.tool === 'hand')) renderUI(); else render(); }
     else if (S.tool === 'measure') { var ms0 = measureSnap(p, e); S.msnap = ms0.kind ? ms0 : null; renderUI(); }
-    else if (S.pen || S.calib || S.tool === 'pen') renderUI();
+    else if (S.tool === 'pen' || S.tool === 'line') { var ps0 = measureSnap(p, e, S.pen ? { c: (function () { var pi0 = objById(S.pen.item); return pi0 && childById(pi0, S.pen.path); })(), i: -1 } : null); S.msnap = ps0.kind && !penHover(p) ? ps0 : null; renderUI(); }
+    else if (S.pen || S.calib) renderUI();
   });
-  function endDrag(e) { if (!S.drag) return; var d = S.drag; S.drag = null; d.up(evPt(e), e); render(); }
+  function endDrag(e) { if (!S.drag) return; var d = S.drag; S.drag = null; S.dragHint = null; d.up(evPt(e), e); render(); }
   svg.addEventListener('pointerup', endDrag);
   svg.addEventListener('pointercancel', endDrag);
   svg.addEventListener('dblclick', function (e) { var t = tools[S.tool]; if (t.dbl) { t.dbl(evPt(e), e); render(); } });
@@ -1445,6 +1828,10 @@
     e.preventDefault(); stage.classList.remove('dropping');
     var files = Array.from(e.dataTransfer.files || []), at = evPt(e); if (!files.length) return;
     if (/\.json$/i.test(files[0].name)) return openProject(files[0]);
+    var cad = files.filter(function (f) { return /\.(dxf|dwg)$/i.test(f.name); });
+    files = files.filter(function (f) { return !/\.(dxf|dwg)$/i.test(f.name); });
+    for (var ci = 0; ci < cad.length; ci++) await importDxf(cad[ci]);          // CAD-Zeichnungen einzeln, Bilder danach
+    if (!files.length) return;
     var role = await ask(t('Bild importieren'), t('{n} Datei(en): als Vorzeichnung zum Nachzeichnen oder als Fundfoto für die Tafel?', { n: files.length }), [['', t('Abbrechen')], ['foto', t('Foto')], ['vorlage', t('Vorzeichnung')]]);
     if (role) importFiles(files, role, at);
   });
@@ -1493,45 +1880,143 @@
       var n = f(c.x + c.w / 2, c.y + c.h / 2); c.x = n.x - c.w / 2; c.y = n.y - c.h / 2;
       if (kind === 'flip') { c.flip = !c.flip; c.rot = -(c.rot || 0); } else c.rot = (c.rot || 0) + deg;
     });
+    if (kind === 'flip' && it.vprof && (!sc || sc.ch.id === it.vprof)) it.profRight = !it.profRight;
     commit();
   }
   /* Gefäß ergänzen: Mittelachse, Randlinie und gespiegelte Außenkontur aus Profil + Durchmesser */
-  function buildVessel(it) {
-    var dia = num(it.dia, 0);
-    if (!(dia > 0)) return toast(t('Bitte zuerst den Randdurchmesser (cm) eintragen.'));
-    var sc = selChild(), prof = sc && sc.item === it && sc.ch.t === 'path' ? sc.ch : null;
+  /* Profilteile eines Gefäßes: das Hauptprofil plus alle als „Gehört zum Gefäßprofil“ markierten Linien */
+  function vesselParts(it, prof) {
+    return [prof].concat((it.vparts || []).map(function (id) { return childById(it, id); }).filter(function (c) { return c && c !== prof && c.t === 'path' && !c.gen && c.pts.length >= 2; }));
+  }
+  function vesselSig(it, prof) {
+    var parts = vesselParts(it, prof), base = [prof.pts, prof.closed, it.dia, it.diaUnsure, it.profRight];
+    if (parts.length > 1) base.push(parts.slice(1).map(function (c) { return [c.id, c.pts, c.closed]; }));
+    return JSON.stringify(base);
+  }
+  function vesselProfile(it) {
+    var sc = selChild(), prof = sc && sc.item === it && sc.ch.t === 'path' && !sc.ch.gen ? sc.ch : null;
+    if (prof && it.vprof && (it.vparts || []).indexOf(prof.id) >= 0) prof = childById(it, it.vprof) || prof;          // ein Teil ist nicht das Hauptprofil
+    if (!prof && it.vprof) prof = childById(it, it.vprof);
     if (!prof) it.ch.forEach(function (c) {
       if (c.t !== 'path' || c.gen || c.stroke === 'none') return;
       var b = childBBox(c); if (!prof || (b.y1 - b.y0) > prof._h) { prof = c; prof._h = b.y1 - b.y0; }
     });
     it.ch.forEach(function (c) { delete c._h; });
-    if (!prof) return toast(t('Bitte zuerst das Profil (Schnitt) zeichnen.'));
-    it.ch = it.ch.filter(function (c) { return !c.gen; });
-    var s = isc(it), poly = G.flatten(prof, 24), top = poly[0];
-    poly.forEach(function (q) { if (q.y < top.y - 1e-6 || (Math.abs(q.y - top.y) < 1e-6 && q.x < top.x)) top = q; });
-    var bb = G.polyBBox(poly), r = dia * 5, right = it.profRight, ax = right ? top.x - r : top.x + r, mir = function (x) { return 2 * ax - x; };
-    if (prof.closed) poly.push(poly[0]);
-    var env = [];
+    return prof;
+  }
+  /* Achse, Randlinie und gespiegelte Außenkontur aus allen Profilteilen erzeugen (ohne Verlauf).
+     Lücken zwischen den Teilen (z. B. Rand- und Bodenscherbe) werden außen, innen und auf der Gegenseite gestrichelt ergänzt. */
+  function vesselCore(it, prof) {
+    var dia = num(it.dia, 0); if (!(dia > 0) || !prof || prof.pts.length < 2) return false;
+    var keep = it.ch.filter(function (c) { return !(c.gen && (c.gen === true || c.gen === prof.id)); }), at = keep.indexOf(prof) + 1;
+    var s = isc(it), right = it.profRight, parts = vesselParts(it, prof);
+    var polys = parts.map(function (c) { var pl = G.flatten(c, 24); return c.closed ? pl.concat([pl[0]]) : pl; });
+    var top = polys[0][0], bb = null;
+    polys.forEach(function (pl) { bb = G.unionBBox(bb, G.polyBBox(pl)); pl.forEach(function (q) { if (q.y < top.y - 1e-6 || (Math.abs(q.y - top.y) < 1e-6 && (right ? q.x > top.x : q.x < top.x))) top = q; }); });          // Außenkante der Randlippe
+    var r = dia * 5, ax = right ? top.x - r : top.x + r, mir = function (x) { return 2 * ax - x; };
+    var rows = [];          // je Höhe: äußerste und innerste Kante über alle Teile, oder null in einer Lücke
     for (var y = top.y; y <= bb.y1 + 1e-6; y += 0.2) {
-      var ext = null;
-      for (var i = 0; i < poly.length - 1; i++) {
-        var a = poly[i], b = poly[i + 1];
-        if ((a.y <= y && b.y >= y) || (b.y <= y && a.y >= y)) {
-          var x = Math.abs(b.y - a.y) < 1e-9 ? (right ? Math.max(a.x, b.x) : Math.min(a.x, b.x)) : a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x);
-          if (ext == null || (right ? x > ext : x < ext)) ext = x;
+      var ext = null, inn = null;
+      polys.forEach(function (pl) {
+        for (var i = 0; i < pl.length - 1; i++) {
+          var a = pl[i], b = pl[i + 1];
+          if ((a.y <= y && b.y >= y) || (b.y <= y && a.y >= y)) {
+            var x = Math.abs(b.y - a.y) < 1e-9 ? (right ? Math.max(a.x, b.x) : Math.min(a.x, b.x)) : a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x);
+            if (ext == null || (right ? x > ext : x < ext)) ext = x;
+            var xi = Math.abs(b.y - a.y) < 1e-9 ? (right ? Math.min(a.x, b.x) : Math.max(a.x, b.x)) : x;
+            if (inn == null || (right ? xi < inn : xi > inn)) inn = xi;
+          }
         }
-      }
-      if (ext != null) env.push({ x: mir(ext), y: y });
+      });
+      rows.push(ext == null ? null : { y: y, ext: ext, inn: inn });
     }
-    function add(pts, closed) { var p = newPath(pts, closed); p.gen = true; p.fill = 'none'; p.dash = 'solid'; it.ch.push(p); }
+    var runs = [], cur = null;
+    rows.forEach(function (rw) { if (!rw) { cur = null; return; } if (!cur) { cur = []; runs.push(cur); } cur.push(rw); });
+    var gen = [];
+    function add(pts, dashed) { var p = newPath(pts, false); p.gen = prof.id; p.fill = 'none'; p.dash = dashed ? 'dashed' : 'solid'; p.stroke = prof.stroke || INK; p.width = prof.width || S.style.width; gen.push(p); }
     var gap = it.diaUnsure ? Math.min(r * 0.14, 14) : 0, drop = 1.6 / s;
     if (gap) { add([G.pt(top.x, top.y), G.pt(ax - Math.sign(ax - top.x) * gap, top.y)]); add([G.pt(ax + Math.sign(ax - top.x) * gap, top.y), G.pt(mir(top.x), top.y)]); }
     else add([G.pt(top.x, top.y), G.pt(mir(top.x), top.y)]);
     add([G.pt(ax, top.y + (gap ? drop : 0)), G.pt(ax, bb.y1 + drop)]);
-    if (env.length > 2) add(G.smooth(G.rdp(env, 0.06), false, 40));
+    runs.forEach(function (run, k) {
+      var env = run.map(function (rw) { return { x: mir(rw.ext), y: rw.y }; });
+      if (env.length > 2) add(G.smooth(G.rdp(env, 0.06), false, 40));
+      var nx = runs[k + 1];
+      if (nx) {          // Lücke bis zum nächsten Teil: gestrichelt ergänzen
+        var A = run[run.length - 1], B = nx[0];
+        add([G.pt(mir(A.ext), A.y), G.pt(mir(B.ext), B.y)], true);          // Gegenseite (Außenansicht)
+        add([G.pt(A.ext, A.y), G.pt(B.ext, B.y)], true);          // Schnitt außen
+        if (Math.abs(A.inn - A.ext) > 1e-6 || Math.abs(B.inn - B.ext) > 1e-6) add([G.pt(A.inn, A.y), G.pt(B.inn, B.y)], true);          // Schnitt innen
+      }
+    });
+    // was von einem Profilteil über die Achse hinausragt (z. B. ein Boden), wird ausgeblendet;
+    // Linien, die kein Profilteil (mehr) sind, verlieren eine alte Ausblendung
+    it.ch.forEach(function (c) { if (c.t === 'path' && !c.gen && parts.indexOf(c) < 0) delete c.clipX; });
+    parts.forEach(function (c, k) {
+      var pb = G.polyBBox(polys[k]);
+      if ((right ? pb.x0 < ax : pb.x1 > ax)) c.clipX = { x: ax, side: right ? 'right' : 'left' }; else delete c.clipX;
+    });
+    it.ch = keep.slice(0, at).concat(gen, keep.slice(at));
+    it.vprof = prof.id; it.vsig = vesselSig(it, prof);
+    return true;
+  }
+  /* Mehrere Funde (z. B. Rand- und Bodenscherbe) an der gemeinsamen Achse zu einem Gefäß zusammenlegen */
+  function joinVessels() {
+    var so = selObjs().filter(function (o) { return o.type === 'item'; });
+    if (so.length < 2) return;
+    var prim = so.filter(function (o) { return o.vprof && num(o.dia, 0) > 0; }).sort(function (a, b) { return itemBBox(a, true).y0 - itemBBox(b, true).y0; })[0];
+    if (!prim) return toast(t('Bitte zuerst beim oberen Fund „Achse & Spiegelung erzeugen“.'), 5000);
+    var pAx = vesselRefs(prim).axis;
+    so.forEach(function (o) {
+      if (o === prim) return;
+      var oAx = vesselRefs(o).axis, shift = oAx != null && pAx != null ? pAx - oAx : 0, f = isc(o) / isc(prim);
+      o.ch.forEach(function (c) {
+        if (c.gen) return;
+        var nc = clone(c); nc.id = uid(); delete nc.clipX;
+        if (nc.t === 'path') G.mapPath(nc, function (x, y) { var P0 = toPage(o, { x: x, y: y }); return toLocal(prim, { x: P0.x + shift, y: P0.y }); });
+        else if (nc.t === 'img') { var Q0 = toLocal(prim, { x: toPage(o, { x: nc.x, y: nc.y }).x + shift, y: toPage(o, { x: nc.x, y: nc.y }).y }); nc.x = Q0.x; nc.y = Q0.y; nc.w *= f; nc.h *= f; }
+        prim.ch.push(nc);
+        if (nc.t === 'path' && nc.stroke !== 'none') (prim.vparts = prim.vparts || []).push(nc.id);
+      });
+      var objs = page().objs; objs.splice(objs.indexOf(o), 1);
+    });
+    S.sel = { ids: [prim.id], child: null, anchors: [] };
+    if (prim.mirrorLive === false) { var pr = childById(prim, prim.vprof); if (pr) vesselCore(prim, pr); }
+    commit();
+    toast(t('Zu einem Gefäß verbunden – Lücken im Umriss sind gestrichelt ergänzt.'), 5000);
+  }
+  function buildVessel(it) {
+    var dia = num(it.dia, 0);
+    if (!(dia > 0)) return toast(t('Bitte zuerst den Randdurchmesser (cm) eintragen.'));
+    var prof = vesselProfile(it);
+    if (!prof) return toast(t('Bitte zuerst das Profil (Schnitt) zeichnen.'));
+    vesselCore(it, prof);
     it.label = { dx: 0, dy: 0 };
     toast(t('Gefäß ergänzt (Ø {d} cm). Die neuen Linien lassen sich mit der Direktauswahl nachbearbeiten.', { d: de(dia, 1) }));
     commit();
+  }
+  /* Gegenseite automatisch nachführen, wenn sich Profil, Ø oder Optionen geändert haben */
+  function syncVessels() {
+    S.doc.pages.forEach(function (pg) { pg.objs.forEach(function (it) {
+      if (it.type !== 'item' || !it.vprof || it.mirrorLive === false) return;
+      var prof = childById(it, it.vprof);
+      if (!prof) { it.ch = it.ch.filter(function (c) { return c.gen !== it.vprof; }); it.ch.forEach(function (c) { delete c.clipX; }); delete it.vprof; delete it.vsig; return; }
+      if (it.vsig !== vesselSig(it, prof)) vesselCore(it, prof);
+    }); });
+  }
+  /* Linie als eigenen Fund herauslösen (gleicher Maßstab, gleiche Stelle) */
+  function detachChild(it, c) {
+    var n = { id: uid(), type: 'item', x: it.x, y: it.y, scale: it.scale, no: '', showScale: 'auto', ch: [] };
+    var moving = [c].concat(it.ch.filter(function (x) { return x.gen && x.gen === c.id; }));
+    it.ch = it.ch.filter(function (x) { return moving.indexOf(x) < 0; });
+    if (it.vparts) it.vparts = it.vparts.filter(function (id) { return id !== c.id; });
+    n.ch = moving;
+    if (it.vprof === c.id) { n.vprof = it.vprof; n.vsig = it.vsig; n.dia = it.dia; n.diaUnsure = it.diaUnsure; n.profRight = it.profRight; delete it.vprof; delete it.vsig; it.ch.forEach(function (x) { delete x.clipX; }); }
+    else delete c.clipX;
+    var objs = page().objs; objs.splice(objs.indexOf(it) + 1, 0, n);
+    S.sel = { ids: [n.id], child: null, anchors: [] };
+    commit();
+    toast(t('Als eigener Fund herausgelöst – lässt sich jetzt einzeln greifen, verschieben und spiegeln.'));
   }
 
   /* ---------- Befehle ---------- */
@@ -1545,7 +2030,17 @@
     else { var pg = page(); pg.objs = pg.objs.filter(function (o) { return S.sel.ids.indexOf(o.id) < 0; }); S.sel.ids = []; }
     commit();
   }
-  function reId(o) { o.id = uid(); if (o.ch) o.ch.forEach(function (c) { c.id = uid(); }); return o; }
+  function reId(o) {
+    o.id = uid();
+    if (o.ch) {
+      var map = {};
+      o.ch.forEach(function (c) { var ni = uid(); map[c.id] = ni; c.id = ni; });
+      o.ch.forEach(function (c) { if (c.gen && map[c.gen]) c.gen = map[c.gen]; });          // Verweise der Spiegelung mitnehmen
+      if (o.vprof) o.vprof = map[o.vprof] || o.vprof;
+      if (o.vparts) o.vparts = o.vparts.map(function (id) { return map[id] || id; });
+    }
+    return o;
+  }
   function copySel() { var sc = selChild(); clip = sc ? { child: clone(sc.ch) } : { objs: clone(selObjs()) }; }
   function pasteClip(off) {
     if (!clip) return;
@@ -1567,7 +2062,17 @@
   var cmds = {
     new: async function () { if (await ask(t('Neues Projekt'), t('Alle Tafeln des aktuellen Projekts werden verworfen (vorher speichern!).'), [['', t('Abbrechen')], ['ok', t('Neu beginnen')]])) { fileHandle = null; loadDocData({ doc: newDoc(), assets: {} }); } },
     open: function () { $('fileProj').click(); }, save: function () { saveProject(false); }, saveAs: function () { saveProject(true); },
-    importVorlage: function () { pendingRole = 'vorlage'; $('fileImg').click(); }, importFoto: function () { pendingRole = 'foto'; $('fileImg').click(); },
+    importVorlage: async function () {
+      pendingRole = 'vorlage'; pendingTarget = null;
+      var it = selItem();
+      if (it) {
+        var w = await ask(t('Vorzeichnung importieren'), t('In den ausgewählten Fund {no} einfügen (z. B. die Skizze der zugehörigen Bodenscherbe) oder einen neuen Fund beginnen?', { no: it.no || t('(ohne Nr.)') }), [['', t('Abbrechen')], ['neu', t('Neuer Fund')], ['fund', t('In den Fund')]]);
+        if (!w) return;
+        if (w === 'fund') pendingTarget = it.id;
+      }
+      $('fileImg').click();
+    }, importFoto: function () { pendingRole = 'foto'; pendingTarget = null; $('fileImg').click(); },
+    importDxf: function () { $('fileDxf').click(); }, exportDxf: function () { exportDxf(); },
     exportSvg: function () { exportDialog('svg'); }, exportPng: function () { exportDialog('png'); }, exportJpg: function () { exportDialog('jpg'); },
     undo: undo, redo: redo, copy: copySel, paste: function () { pasteClip(4); }, pasteInPlace: function () { pasteClip(0); }, duplicate: function () { copySel(); pasteClip(4); }, delete: delSel,
     selectAll: function () { S.sel = { ids: page().objs.map(function (o) { return o.id; }), child: null, anchors: [] }; setTool('select'); render(); },
@@ -1592,7 +2097,7 @@
   document.querySelectorAll('.menu > button').forEach(function (b) { b.addEventListener('mouseenter', function () { if (document.querySelector('.menu.open')) { closeMenus(); b.parentNode.classList.add('open'); } }); });
 
   /* ---------- Tastatur ---------- */
-  var KEYTOOLS = { v: 'select', a: 'direct', p: 'pen', b: 'free', l: 'line', r: 'rect', e: 'ellipse', g: 'fill', t: 'text', h: 'hand', m: 'measure' };
+  var KEYTOOLS = { v: 'select', a: 'direct', p: 'pen', b: 'free', l: 'line', r: 'rect', e: 'ellipse', g: 'fill', t: 'text', h: 'hand', m: 'measure', x: 'erase' };
   window.addEventListener('keydown', function (e) {
     var tg = e.target, typing = tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT');
     if (document.querySelector('dialog[open]')) return;
@@ -1653,10 +2158,11 @@
     ellipse: [N_('Ellipse / Kreis (E)'), '<ellipse cx="12" cy="12" rx="8.5" ry="6.5"/>'],
     fill: [N_('Fläche füllen (G)'), '<path d="M5 13l7-8 7 8-7 6z" fill="currentColor"/><path d="M20 16c1.5 2 1.5 4 0 4s-1.5-2 0-4z"/>'],
     text: [N_('Text (T)'), '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>'],
+    erase: [N_('Radieren/Schneiden – Linienstücke entfernen, Linien teilen (X)'), '<path d="M14.5 4.5l5 5-9 9H6l-3-3z"/><path d="M9.5 9.5l5 5M10.5 18.5H21"/>'],
     measure: [N_('Messen – Länge von Linien und Abständen (M)'), '<path d="M3 16.5L16.5 3l4.5 4.5L7 21z"/><path d="M7.5 12l2 2M10.5 9l2 2M13.5 6l2 2"/>'],
     hand: [N_('Ansicht verschieben (H oder Leertaste)'), '<path d="M8 12V6a1.5 1.5 0 013 0v5V4.5a1.5 1.5 0 013 0V11V6a1.5 1.5 0 013 0v8c0 4-2.500 6-6 6-3 0-4.500-1.500-6.500-5L5 12.500c-.8-1.500 1.200-2.600 2.200-1.300z"/>']
   };
-  ['select', 'direct', null, 'pen', 'free', 'line', 'rect', 'ellipse', null, 'fill', 'text', 'measure', null, 'hand'].forEach(function (tl) {
+  ['select', 'direct', null, 'pen', 'free', 'line', 'rect', 'ellipse', null, 'fill', 'text', 'measure', 'erase', null, 'hand'].forEach(function (tl) {
     if (!tl) return $('tools').appendChild(h('div', { class: 'gap' }));
     var b = h('button', { title: t(ICONS[tl][0]), onclick: function () { setTool(tl); render(); } });
     b.dataset.tool = tl; b.innerHTML = '<svg viewBox="0 0 24 24" style="color:#26231f">' + ICONS[tl][1] + '</svg>';
@@ -1743,6 +2249,7 @@
       s2.appendChild(row(t('Rand-Ø'), bind(h('input', { type: 'text', value: it.dia != null ? de(it.dia, 1) : '', placeholder: t('z. B. 26') }), function (v) { it.dia = num(v, null); }), unit('cm')));
       s2.appendChild(row('', h('label', { style: 'width:auto' }, bind(h('input', { type: 'checkbox', checked: !!it.diaUnsure }), function (v) { it.diaUnsure = v; }), ' ' + t('Ø unsicher (Linie unterbrochen)'))));
       s2.appendChild(row('', h('label', { style: 'width:auto' }, bind(h('input', { type: 'checkbox', checked: !!it.profRight }), function (v) { it.profRight = v; }), ' ' + t('Profil steht rechts'))));
+      s2.appendChild(row('', h('label', { style: 'width:auto', title: t('Änderungen am Profil werden auf die gespiegelte Seite übertragen. Ausschalten, um die Gegenseite (z. B. einen Boden) unabhängig zu bearbeiten.') }, bind(h('input', { type: 'checkbox', checked: it.mirrorLive !== false }), function (v) { it.mirrorLive = v; }), ' ' + t('Gegenseite automatisch spiegeln'))));
       s2.appendChild(row('', h('label', { style: 'width:auto', title: t('Nur sichtbar, wenn unter „Stil & Beschriftung“ eine Radius-Angabe gewählt ist') }, bind(h('input', { type: 'checkbox', checked: it.showRadius !== false }), function (v) { it.showRadius = v; }), ' ' + t('Radius auf der Tafel angeben'))));
       s2.appendChild(h('div', { class: 'btnrow' }, btn(t('Achse & Spiegelung erzeugen'), function () { buildVessel(it); }, t('Erzeugt Mittelachse, Randlinie und die gespiegelte Außenkontur aus dem gezeichneten Profil'))));
       it.ch.filter(function (c) { return c.t === 'img'; }).forEach(function (c) {
@@ -1768,18 +2275,37 @@
     } else if (objs.length > 1) {
       s2.appendChild(h('h4', { text: t('{n} Objekte ausgewählt', { n: objs.length }) }));
       s2.appendChild(row(t('Maßstab'), scaleSelect('', function (v) { objs.forEach(function (o) { if (o.type === 'item') setItemScale(o, v); }); })));
+      if (objs.filter(function (o) { return o.type === 'item'; }).length > 1)
+        s2.appendChild(h('div', { class: 'btnrow' }, btn(t('Zu einem Gefäß verbinden'), joinVessels, t('Richtet die Funde an der gemeinsamen Achse aus und legt sie als ein Gefäß zusammen; Lücken im Umriss werden gestrichelt ergänzt'))));
     } else {
       s2.appendChild(h('h4', { text: t('Auswahl') }));
       s2.appendChild(h('p', { class: 'hint', text: t('Nichts ausgewählt. „＋ Vorzeichnung“ lädt einen Scan zum Nachzeichnen; jede neue Linie ohne Auswahl beginnt einen neuen Fund.') }));
     }
-    if (sc && sc.ch.t === 'path') s2.appendChild(h('p', { class: 'hint', text: sc.ch.closed ? t('Linie mit {n} Punkten, geschlossen.', { n: sc.ch.pts.length }) : t('Linie mit {n} Punkten, offen.', { n: sc.ch.pts.length }) }),
+    if (sc && sc.ch.t === 'path') s2.appendChild(h('div', {},          // appendChild nimmt nur ein Element – alles in einen Behälter
+      h('p', { class: 'hint', text: sc.ch.closed ? t('Linie mit {n} Punkten, geschlossen.', { n: sc.ch.pts.length }) : t('Linie mit {n} Punkten, offen.', { n: sc.ch.pts.length }) }),
       h('div', { class: 'btnrow' }, btn(sc.ch.closed ? t('Öffnen') : t('Schließen'), function () { sc.ch.closed = !sc.ch.closed; commit(); }), btn(t('Glätten'), function () { sc.ch.pts = G.smooth(sc.ch.pts, sc.ch.closed, 75); commit(); }), btn(t('Eckig'), function () { sc.ch.pts.forEach(function (p) { p.ix = p.iy = p.ox = p.oy = 0; }); commit(); })),
       h('div', { class: 'btnrow' },
         !sc.ch.closed ? btn(t('Fortsetzen'), function () { continuePath(sc.item, sc.ch, false); render(); }, t('Am Linienende mit dem Zeichenstift weiterzeichnen (oder mit dem Zeichenstift auf ein Linienende klicken)')) : null,
         S.sel.anchors.length ? btn(t('Punkt löschen'), function () { delSel(); }, t('Gewählte Ankerpunkte entfernen (Entf)')) : null,
         S.sel.anchors.length === 1 ? btn(t('Hier auftrennen'), function () { splitAt(sc.item, sc.ch, S.sel.anchors[0]); S.sel.anchors = []; commit(); }, t('Linie am gewählten Ankerpunkt in zwei Linien teilen')) : null,
         S.sel.seg != null ? btn(t('Segment löschen'), function () { delSel(); }, t('Gewähltes Segment entfernen (Entf); eine offene Linie wird dabei geteilt')) : null,
-        btn(t('Richtung umkehren'), function () { G.reverse(sc.ch); S.sel.anchors = []; commit(); })));
+        btn(t('Richtung umkehren'), function () { G.reverse(sc.ch); S.sel.anchors = []; commit(); }),
+        sc.item.vprof && sc.ch.id !== sc.item.vprof && !sc.ch.gen ? h('label', { style: 'width:auto;display:block;margin-top:4px', title: t('Diese Linie zählt zum Profil: Außenkontur, Spiegelung und Lücken (gestrichelt ergänzt) werden automatisch erzeugt') },
+          (function () { var cb = h('input', { type: 'checkbox', checked: (sc.item.vparts || []).indexOf(sc.ch.id) >= 0 }); cb.addEventListener('change', function () {
+            var vp = sc.item.vparts = (sc.item.vparts || []).filter(function (id) { return id !== sc.ch.id; });
+            if (cb.checked) vp.push(sc.ch.id);
+            if (sc.item.mirrorLive === false) { var pr = childById(sc.item, sc.item.vprof); if (pr) vesselCore(sc.item, pr); }
+            commit();
+          }); return cb; })(), ' ' + t('Gehört zum Gefäßprofil')) : null,
+        btn(t('Innenseite erzeugen …'), function () {
+          var d = num(prompt(t('Wandstärke in mm (am Original):'), '4'), 0);
+          if (!(d > 0)) return;
+          var np = offsetPath(sc.item, sc.ch, d);
+          sc.item.ch.splice(sc.item.ch.indexOf(sc.ch) + 1, 0, np);
+          S.sel.child = { item: sc.item.id, id: np.id }; commit();
+          toast(t('Innenseite als Parallelkurve erzeugt – mit der Direktauswahl nachbearbeiten.'));
+        }, t('Erzeugt eine um die Wandstärke versetzte Parallelkurve (zur Achse hin, sonst rechts der Laufrichtung)')),
+        sc.item.ch.filter(function (x) { return x !== sc.ch && !(x.gen && x.gen === sc.ch.id); }).length ? btn(t('Als eigenen Fund herauslösen'), function () { detachChild(sc.item, sc.ch); }, t('Diese Linie (samt ihrer Achse und Spiegelung) wird ein eigener Fund an gleicher Stelle')) : null)));
     if (S.tool === 'select' && objs.length && !sc) secs.push(buildTransform(objs));
     secs.push(s2);
 
@@ -2005,7 +2531,7 @@
   function buildTabs() {
     var tb = $('tabs'); tb.innerHTML = '';
     S.doc.pages.forEach(function (pg, i) {
-      tb.appendChild(h('button', { class: i === S.pi ? 'on' : '', text: t('Tafel {n}', { n: pg.number }), onclick: function () { if (S.pen) finishPen(); S.pi = i; S.sel = { ids: [], child: null, anchors: [] }; pageKey = ''; buildTabs(); lastPanelKey = ''; render(); } }));
+      tb.appendChild(h('button', { class: i === S.pi ? 'on' : '', text: t('Tafel {n}', { n: pg.number }), onclick: function () { if (S.pen) finishPen(); S.pi = i; S.sel = { ids: [], child: null, anchors: [] }; pageKey = ''; checkBoundaries(); buildTabs(); lastPanelKey = ''; render(); } }));
     });
     tb.appendChild(h('button', { text: '＋', title: t('Neue Tafel'), onclick: function () {
       var n = Math.max.apply(null, S.doc.pages.map(function (p) { return p.number; })) + 1, np = newPage(n, plateLang()), cur = page();
@@ -2031,6 +2557,7 @@
   }
   /* Sprache der Oberfläche umgeschaltet: alles neu beschriften, Dokument und Verlauf bleiben unberührt */
   I.onChange(function () { lastPanelKey = ''; buildTabs(); toolTitles(); render(); updateButtons(); });
+  $('stWarn').addEventListener('click', warnClick);
   PD.app = { S: S, cmds: cmds, importFiles: importFiles, buildSVG: buildSVG, page: page, commit: commit, setTool: setTool, render: render, fit: fit };
   boot().then(function () { requestAnimationFrame(fit); setTimeout(fit, 250); });
 })();

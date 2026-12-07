@@ -35,6 +35,7 @@ ROLE_TITLE = N_('Bild importieren')
 ROLE_TEXT = N_('{n} Datei(en): als Vorzeichnung zum Nachzeichnen oder als Fundfoto für die Tafel?')
 DPI_TEXT = N_('„{name}“ enthält keine Scan-Auflösung.\nMit wie viel dpi wurde gescannt? (bestimmt die Originalgröße)')
 CALIB_TEXT = N_('Wie lang ist diese Strecke am Original? (in mm)')
+MIRROR_SELECT_MSG = N_('Die Gegenseite folgt dem Profil automatisch – das Profil ist ausgewählt (abschaltbar mit „Gegenseite automatisch spiegeln“).')
 CALIB_START = N_('Zwei Punkte anklicken, deren Abstand am Original bekannt ist (z. B. Maßstabsleiste).')
 
 
@@ -60,6 +61,7 @@ class Canvas(QWidget):
     toast = Signal(str, int)
     textEditRequested = Signal()
     projectDropped = Signal(str)
+    dxfDropped = Signal(str)
     snapChanged = Signal(bool)
 
     def __init__(self, state: M.AppState, parent=None):
@@ -73,7 +75,6 @@ class Canvas(QWidget):
         self._dbl_pending = False
         self._fitted = False
         self._dropping = False
-        self._hint_override: str | None = None
         self._pen_hint: str | None = None                    # Zeichenstift: was ein Klick hier bewirkt (PEN_HINT)
         self._depth = 0
         self._doc_flag = False
@@ -141,13 +142,16 @@ class Canvas(QWidget):
             self.selectionChanged.emit()
         if st.tool != 'pen':
             self._pen_hint = None
-        hint = self._hint_override or self._pen_hint or M.status_hint(st)
+        hint = self._pen_hint or M.status_hint(st)
         if hint != self._last_hint:
             self._last_hint = hint
             self.hintChanged.emit(hint)
         if doc and self._doc_flag:
             self._doc_flag = False
             self.documentChanged.emit()
+        if getattr(st, 'pending_toast', None):           # Hinweis aus dem Modell (finishPen: neue Linie im Gefäß)
+            msg, st.pending_toast = st.pending_toast, None
+            self._toast(msg, 6000)
         while self._after:
             self._after.pop(0)()
 
@@ -188,7 +192,7 @@ class Canvas(QWidget):
         was_pan = bool(self.drag and self.drag.get('pan'))
         self.drag = None
         self.marquee = None
-        self._hint_override = None
+        self.state.drag_hint = None
         self.state.guides = None
         if was_pan:
             self._apply_cursor()
@@ -461,6 +465,21 @@ class Canvas(QWidget):
             p.setOpacity(0.7)
             p.drawEllipse(rp, 2.2, 2.2)
             p.setOpacity(1.0)
+            one = so[0] if len(so) == 1 else None
+            if one and one.get('type') == 'item' and one.get('vprof') and not st.sel.get('child'):
+                dhh = M.dia_handle(one)
+                if dhh:                             # Durchmesser-Griff: orangene Raute mit Links-rechts-Pfeil
+                    D, k6, oc = S(dhh), 5.0, QColor(MEASURE_COLOR)
+                    p.setPen(QPen(oc, 1.2))
+                    p.setBrush(white)
+                    p.drawPolygon(QPolygonF([QPointF(D.x(), D.y() - k6), QPointF(D.x() + k6, D.y()),
+                                             QPointF(D.x(), D.y() + k6), QPointF(D.x() - k6, D.y())]))
+                    p.setPen(QPen(oc, 1))
+                    p.setBrush(Qt.BrushStyle.NoBrush)
+                    p.drawLine(QPointF(D.x() - 2.2, D.y()), QPointF(D.x() + 2.2, D.y()))
+                    for sgn in (-1, 1):
+                        p.drawLine(QPointF(D.x() + sgn * 1, D.y() - 1.2), QPointF(D.x() + sgn * 2.2, D.y()))
+                        p.drawLine(QPointF(D.x() + sgn * 2.2, D.y()), QPointF(D.x() + sgn * 1, D.y() + 1.2))
         if ch:
             it, c = ch['item'], ch['ch']
             if c.get('t') == 'path':
@@ -482,13 +501,15 @@ class Canvas(QWidget):
                         p.setBrush(Qt.BrushStyle.NoBrush)
                         p.drawPath(qp)
                 if st.tool == 'direct':
+                    HSd = {h['i']: h for h in M.handle_set(st, c)}      # eigene und zugewandte Nachbargriffe
                     for i, a in enumerate(c['pts']):
                         P = S(M.to_page(it, a))
                         on = i in st.sel['anchors']
-                        if on:
-                            for kx, ky in (('ix', 'iy'), ('ox', 'oy')):
+                        hh = HSd.get(i)
+                        if hh:
+                            for kx, ky, show in (('ix', 'iy', hh['ix']), ('ox', 'oy', hh['ox'])):
                                 hx, hy = a.get(kx) or 0, a.get(ky) or 0
-                                if not hx and not hy:
+                                if not show or (not hx and not hy):
                                     continue
                                 handle(P, S(M.to_page(it, {'x': a['x'] + hx, 'y': a['y'] + hy})), 3)
                         sq(P, sel if on else white)
@@ -554,7 +575,17 @@ class Canvas(QWidget):
                 else:
                     p.drawLine(S({'x': g['a'] - 3, 'y': g['y']}), S({'x': g['b'] + 3, 'y': g['y']}))
         if self.marquee:
-            rect(self.marquee, [3, 2])
+            if self.marquee.get('erase'):           # Radierer: roter gestrichelter Rahmen
+                pen = QPen(QColor(CALIB_COLOR), 1)
+                pen.setDashPattern([3, 2])
+                pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+                p.setPen(pen)
+                p.setBrush(QColor(224, 51, 31, 20))     # rgba(224,51,31,.08)
+                mq = self.marquee
+                p.drawRect(QRectF(S({'x': mq['x0'], 'y': mq['y0']}), S({'x': mq['x1'], 'y': mq['y1']})))
+            else:
+                rect(self.marquee, [3, 2])
+        self._paint_msnap(p)
         if st.tool == 'measure':
             self._paint_measure(p)
         cal = st.calib
@@ -563,23 +594,28 @@ class Canvas(QWidget):
             p.setPen(QPen(QColor(CALIB_COLOR), 1.5))
             p.drawLine(S(cal['p1']), S(c2))
 
+    def _paint_msnap(self, p: QPainter) -> None:
+        """Einrastmarke in jedem Werkzeug (Punkt = Quadrat, Schnittpunkt = X, Linie = Kreis), wie renderUI im JS."""
+        ms = self.state.msnap
+        if not ms:
+            return
+        mc = QColor(MEASURE_COLOR)
+        sp, k5 = self.to_screen(ms['p']), 5.0
+        p.setPen(QPen(mc, 1.5))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        if ms['kind'] == 'point':
+            p.drawRect(QRectF(sp.x() - k5, sp.y() - k5, 2 * k5, 2 * k5))
+        elif ms['kind'] == 'cross':
+            p.drawLine(QPointF(sp.x() - k5, sp.y() - k5), QPointF(sp.x() + k5, sp.y() + k5))
+            p.drawLine(QPointF(sp.x() - k5, sp.y() + k5), QPointF(sp.x() + k5, sp.y() - k5))
+        else:
+            p.drawEllipse(sp, 4.0, 4.0)
+
     def _paint_measure(self, p: QPainter) -> None:
         """Messen: Einrastmarke (Punkt = Quadrat, Schnittpunkt = X, Linie = Kreis), Messstrecke mit Endstrichen und
         Beschriftung bzw. hervorgehobene gemessene Linie (wie renderUI im JS, Größen in Bildschirm-px)."""
         st, S, z = self.state, self.to_screen, self.view['z']
         mc = QColor(MEASURE_COLOR)
-        ms = st.msnap
-        if ms:
-            sp, k5 = S(ms['p']), 5.0
-            p.setPen(QPen(mc, 1.5))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            if ms['kind'] == 'point':
-                p.drawRect(QRectF(sp.x() - k5, sp.y() - k5, 2 * k5, 2 * k5))
-            elif ms['kind'] == 'cross':
-                p.drawLine(QPointF(sp.x() - k5, sp.y() - k5), QPointF(sp.x() + k5, sp.y() + k5))
-                p.drawLine(QPointF(sp.x() - k5, sp.y() + k5), QPointF(sp.x() + k5, sp.y() - k5))
-            else:
-                p.drawEllipse(sp, 4.0, 4.0)
         m = st.measure
         if m and m.get('path'):
             it = m['item']
@@ -627,7 +663,7 @@ class Canvas(QWidget):
         if not self.drag:
             return
         d, self.drag = self.drag, None
-        self._hint_override = None
+        self.state.drag_hint = None
         with self._op():
             d['up'](p, ev)
         if d.get('pan'):
@@ -637,7 +673,7 @@ class Canvas(QWidget):
         self.state.guides = None
         self.drag = None
         self.marquee = None
-        self._hint_override = None
+        self.state.drag_hint = None
         self._dbl_pending = False
         self.state.free = None
         self.state.calib = None
@@ -671,6 +707,22 @@ class Canvas(QWidget):
     def _down_select(self, p, e):
         st, px = self.state, self.px()
         pg, it = st.page(), st.sel_item()
+        # 0) Durchmesser-Ziehgriff am äußeren Ende der Randlinie eines ergänzten Gefäßes
+        if it and it.get('vprof') and M.num(it.get('dia'), 0) > 0 and not st.sel.get('child'):
+            dh = M.dia_handle(it)
+            if dh and M.near(p, dh, 8, px):
+                prof0 = M.child_by_id(it, it['vprof'])
+
+                def move_dia(q, ev):
+                    nd = abs(M.to_local(it, q)['x'] - dh['axL']) / 5      # lokaler Radius in mm -> Ø in cm (r = Ø·5)
+                    nd = G.js_round(nd * 10) / 10 if ev.shift else G.js_round(nd * 2) / 2
+                    if nd >= 0.5 and abs(nd - it['dia']) > 1e-9:
+                        it['dia'] = nd
+                        if prof0:
+                            M.vessel_core(st, it, prof0)
+                    st.drag_hint = t('Rand-Ø {d} cm  (⇧ = 1-mm-Schritte; Wert rechts unter „Gefäß ergänzen“)',
+                                     d=M.dec_ui(it['dia'], 1))
+                return self._start_drag(move_dia, lambda _q, _e: self.commit())
         # 1) Auswahlrahmen: Drehgriff und Eckgriffe (Größe) – für ein oder mehrere Objekte
         so = st.sel_objs()
         if so and not st.sel.get('child'):
@@ -688,7 +740,7 @@ class Canvas(QWidget):
                     M.restore_snap(so, snap_r)
                     for o in so:
                         M.rotate_obj(o, deg, pvr)
-                    self._hint_override = t('Drehen um {deg}°  (⇧ = 15°-Schritte)', deg=M.dec_ui(M.norm_deg(deg), 1))
+                    self.state.drag_hint = t('Drehen um {deg}°  (⇧ = 15°-Schritte)', deg=M.dec_ui(M.norm_deg(deg), 1))
                 return self._start_drag(move_rot, lambda _q, _e: self.commit())
             cs = ((b['x0'], b['y0'], gb0['x1'], gb0['y1']), (b['x1'], b['y0'], gb0['x0'], gb0['y1']),
                   (b['x1'], b['y1'], gb0['x0'], gb0['y0']), (b['x0'], b['y1'], gb0['x1'], gb0['y0']))
@@ -713,9 +765,9 @@ class Canvas(QWidget):
                             M.scale_obj(o, f, opp)
                         if it:
                             it['scale'] = M.fmt_scale(s0 * f)
-                            self._hint_override = t('Maßstab {s}  (Alt = ohne Einrasten)', s=it['scale'])
+                            self.state.drag_hint = t('Maßstab {s}  (Alt = ohne Einrasten)', s=it['scale'])
                         else:
-                            self._hint_override = t('Größe {p} %', p=M.dec_ui(f * 100, 1))
+                            self.state.drag_hint = t('Größe {p} %', p=M.dec_ui(f * 100, 1))
                     return self._start_drag(move, lambda _q, _e: self.commit())
         # 2a) senkrechte Trennlinien
         LV = M.layout(pg)
@@ -832,6 +884,31 @@ class Canvas(QWidget):
         self.update()
         return msg
 
+    def warn_click(self) -> None:
+        """Klick auf den Warnknopf: die Warnungen der Reihe nach anwählen (Objekt samt betroffenem Teil), bei Bedarf
+        Auswahlwerkzeug und Ansicht nachführen (warnClick im JS). Kreuzen bleibt erlaubt."""
+        st = self.state
+        if not st.warnings:
+            return
+        with self._op(False):
+            n = len(st.warnings)
+            w = st.warnings[st.warn_idx % n]
+            st.warn_idx += 1
+            o = st.obj_by_id(w['id'])
+            if not o:
+                M.check_boundaries(st)
+                return
+            child = {'item': w['id'], 'id': w['ch']} if o.get('type') == 'item' and w.get('ch') else None
+            st.sel = {'ids': [w['id']], 'child': child, 'anchors': [], 'seg': None}
+            if st.tool not in ('select', 'direct'):
+                M.set_tool(st, 'select')
+            b = M.obj_bbox(st, o)
+            v = self.view
+            if (b['x1'] < v['x'] or b['y1'] < v['y'] or b['x0'] > v['x'] + self.width() / v['z']
+                    or b['y0'] > v['y'] + self.height() / v['z']):
+                self.zoom_to(b)
+            self._toast(M.warn_label(st, w) + ('  (%d/%d)' % ((st.warn_idx - 1) % n + 1, n) if n > 1 else ''))
+
     def delete_selection(self) -> None:
         """Entf: Segment, Ankerpunkte, Teil oder Objekte löschen (wie delSel)."""
         with self._op():
@@ -864,11 +941,14 @@ class Canvas(QWidget):
 
         if sc and sc['ch'].get('t') == 'path':
             it, c = sc['item'], sc['ch']
-            for ai in list(st.sel['anchors']):                              # Griffe
+            for hs in M.handle_set(st, c):                                  # Griffe (eigene und zugewandte der Nachbarn)
+                ai = hs['i']
                 if not 0 <= ai < len(c['pts']):
                     continue
                 a = c['pts'][ai]
-                for kx, ky, qx, qy in (('ix', 'iy', 'ox', 'oy'), ('ox', 'oy', 'ix', 'iy')):
+                for kx, ky, qx, qy, show in (('ix', 'iy', 'ox', 'oy', hs['ix']), ('ox', 'oy', 'ix', 'iy', hs['ox'])):
+                    if not show:
+                        continue
                     hk = (a.get(kx) or 0, a.get(ky) or 0)
                     hq = (a.get(qx) or 0, a.get(qy) or 0)
                     if (hk[0] or hk[1]) and M.near(p, M.to_page(it, {'x': a['x'] + hk[0], 'y': a['y'] + hk[1]}), 6, px):
@@ -914,16 +994,29 @@ class Canvas(QWidget):
                     elif i not in anchors:
                         st.sel['anchors'] = [i]
 
-                    def move_anchor(q, _ev):
-                        s = M.isc(it)
-                        dx, dy = (q['x'] - d['last']['x']) / s, (q['y'] - d['last']['y']) / s
-                        d['last'] = q
+                    # absolut von den Startpositionen aus; der angeklickte Punkt rastet an Punkten, Schnittpunkten und
+                    # Linien ein (Alt = frei); die bewegte Linie liefert nur ihre übrigen Punkte
+                    a0x, a0y = a['x'], a['y']
+                    starts = [(j, c['pts'][j]['x'], c['pts'][j]['y']) for j in st.sel['anchors'] if 0 <= j < len(c['pts'])]
+
+                    def move_anchor(q, ev, ci=i):
+                        if not d['moved'] and M.near(q, p, 2, self.px()):
+                            return
                         d['moved'] = True
-                        for j in st.sel['anchors']:
-                            if 0 <= j < len(c['pts']):
-                                c['pts'][j]['x'] += dx
-                                c['pts'][j]['y'] += dy
-                    return self._start_drag(move_anchor, done(True))
+                        sn = M.measure_snap(st, q, self.px(), ev.alt, {'c': c, 'i': ci})
+                        st.msnap = sn if sn['kind'] else None
+                        L = M.to_local(it, sn['p'])
+                        dx, dy = L['x'] - a0x, L['y'] - a0y
+                        for j, x0, y0 in starts:
+                            c['pts'][j]['x'] = x0 + dx
+                            c['pts'][j]['y'] = y0 + dy
+                        d['last'] = q
+
+                    def up_anchor(_q, _ev):
+                        st.msnap = None
+                        if d['moved']:
+                            self.commit(True)
+                    return self._start_drag(move_anchor, up_anchor)
         if sc and sc['ch'].get('t') == 'path' and not e.alt and not e.shift:   # Segment ziehen = biegen, Klick = wählen
             hs = M.hit_segment(sc['item'], sc['ch'], p, px)
             if hs:
@@ -932,15 +1025,13 @@ class Canvas(QWidget):
                 s0, s1 = cc['pts'][hs['seg']], cc['pts'][(hs['seg'] + 1) % nn]
                 b1, b2, den = M.bend_weights(hs['t'])
                 o0 = (s0.get('ox') or 0, s0.get('oy') or 0)
-                i1 = (s1.get('ix') or 0, s1.get('iy') or 0)
-                sm0, sm1 = M.is_smooth(s0), M.is_smooth(s1)
+                i1 = (s1.get('ix') or 0, s1.get('iy') or 0)          # nur dieses Segment ändert sich, die Nachbarn bleiben
 
                 def move_bend(q, _ev):
                     if not d['moved'] and M.near(q, p, 3, self.px()):
                         return
                     d['moved'] = True
-                    M.bend_segment(s0, s1, o0, i1, sm0, sm1, (q['x'] - p['x']) / M.isc(sit), (q['y'] - p['y']) / M.isc(sit),
-                                 b1, b2, den)
+                    M.bend_segment(s0, s1, o0, i1, (q['x'] - p['x']) / M.isc(sit), (q['y'] - p['y']) / M.isc(sit), b1, b2, den)
 
                 def up_bend(_q, _ev):
                     if not d['moved']:
@@ -1018,6 +1109,10 @@ class Canvas(QWidget):
             st.sel['ids'] = [ho['id']] if ho else []
             return
         fit_, fch = found['item'], found['ch']
+        if (fch.get('gen') and fit_.get('vprof') == fch['gen'] and fit_.get('mirrorLive') is not False
+                and M.child_by_id(fit_, fch['gen'])):             # Gegenseite folgt dem Profil: Profil wählen
+            fch = M.child_by_id(fit_, fch['gen'])
+            self._toast(t(MIRROR_SELECT_MSG), 5000)
         if not sc or sc['ch'] is not fch:
             st.sel = {'ids': [fit_['id']], 'child': {'item': fit_['id'], 'id': fch['id']}, 'anchors': [], 'seg': None}
             if fch.get('t') == 'path':
@@ -1025,7 +1120,7 @@ class Canvas(QWidget):
         elif not e.shift:
             st.sel['anchors'] = []
 
-        def move_child(q, _ev):
+        def move_child(q, ev):
             if not d['moved'] and not M.near(q, p, 3, self.px()):
                 d['moved'] = True
             if not d['moved']:
@@ -1036,11 +1131,24 @@ class Canvas(QWidget):
             if fch.get('t') == 'img':
                 fch['x'] += dx
                 fch['y'] += dy
+                st.guides = None
+                if st.snap and not (ev is not None and ev.alt):     # Bildmitte rastet an der Gefäßachse ein (Alt = frei)
+                    vv = M.vessel_refs(fit_)
+                    if vv['axis'] is not None:
+                        cx_p = M.to_page(fit_, {'x': fch['x'] + fch['w'] / 2, 'y': 0})['x']
+                        err = vv['axis'] - cx_p
+                        if abs(err) <= 7 * self.px():
+                            fch['x'] += err / s
+                            b_i = M.item_bbox(fit_, False)
+                            st.guides = [{'x': vv['axis'], 'a': b_i['y0'], 'b': b_i['y1']}]
             else:
                 for a in fch['pts']:
                     a['x'] += dx
                     a['y'] += dy
-        self._start_drag(move_child, done(True))
+        def up_child(q, ev):
+            st.guides = None
+            done(True)(q, ev)
+        self._start_drag(move_child, up_child)
 
     def _dbl_direct(self, p, _e):
         st, px = self.state, self.px()
@@ -1118,6 +1226,8 @@ class Canvas(QWidget):
             return M.finish_pen(st)
         if e.shift and path['pts']:
             p = M.snap45(M.to_page(it, path['pts'][-1]), p)
+        else:                                   # neue Punkte rasten ein (Alt = frei)
+            p = M.measure_snap(st, p, px, e.alt, {'c': path, 'i': -1})['p']
         l = M.to_local(it, p)
         a = G.pt(l['x'], l['y'])
         path['pts'].append(a)
@@ -1165,17 +1275,25 @@ class Canvas(QWidget):
         self._start_drag(move, up)
 
     # --- Linie / Rechteck / Ellipse
-    def _shape_down(self, p, make, is_line: bool):
+    def _shape_down(self, p, make, is_line: bool, e=None):
         st = self.state
+        if is_line:                             # Linie: Anfang rastet ein (Alt = frei, wie im JS)
+            p = M.measure_snap(st, p, self.px(), bool(e and e.alt))['p']
         it = M.active_item(st, p)
         path = M.new_path(st, [], False)
         a = M.to_local(it, p)
         it['ch'].append(path)
 
         def move(q, ev):
-            make(path, a, M.to_local(it, M.snap45(p, q) if ev.shift and is_line else q), ev.shift)
+            tq = q
+            if is_line and not ev.shift:        # Ende rastet ein (Alt = frei)
+                sn = M.measure_snap(st, q, self.px(), ev.alt, {'c': path, 'i': -1})
+                st.msnap = sn if sn['kind'] else None
+                tq = sn['p']
+            make(path, a, M.to_local(it, M.snap45(p, q) if ev.shift and is_line else tq), ev.shift)
 
         def up(q, _ev):
+            st.msnap = None
             if M.near(q, p, 3, self.px()) and path in it['ch']:
                 it['ch'].remove(path)
             self.commit()
@@ -1204,14 +1322,46 @@ class Canvas(QWidget):
         path['pts'] = G.ellipse_pts((a['x'] + b['x']) / 2, (a['y'] + b['y']) / 2, rx, ry)
         path['closed'] = True
 
-    def _down_line(self, p, _e):
-        self._shape_down(p, self._mk_line, True)
+    def _down_line(self, p, e):
+        self._shape_down(p, self._mk_line, True, e)
 
     def _down_rect(self, p, _e):
         self._shape_down(p, self._mk_rect, False)
 
     def _down_ellipse(self, p, _e):
         self._shape_down(p, self._mk_ellipse, False)
+
+    # --- Radieren / Schneiden
+    def _down_erase(self, p, e):
+        st = self.state
+        d = {'moved': False}
+
+        def move(q, _ev):
+            if not d['moved'] and not M.near(q, p, 3, self.px()):
+                d['moved'] = True
+            if d['moved']:
+                self.marquee = {'x0': min(p['x'], q['x']), 'y0': min(p['y'], q['y']),
+                                'x1': max(p['x'], q['x']), 'y1': max(p['y'], q['y']), 'erase': True}
+
+        def up(_q, _ev):
+            m, self.marquee = self.marquee, None
+            if d['moved'] and m:
+                n, msg = M.erase_rect(st, m)
+                if msg:
+                    self._toast(msg, 5000)
+                if n:
+                    self.commit()
+                else:
+                    self._toast(t(M.ERASE_NONE))
+                return
+            # Klick: Linie hier teilen (Schere), Alt = Segment entfernen
+            res = M.erase_click(st, p, self.px(), e.alt)
+            if res is None:
+                return
+            self.commit()
+            if res:
+                self._toast(res)
+        self._start_drag(move, up)
 
     # --- Text / Füllen
     def _down_text(self, p, _e):
@@ -1318,9 +1468,16 @@ class Canvas(QWidget):
             ms = M.measure_snap(self.state, p, self.px(), ev.alt)
             self.state.msnap = ms if ms['kind'] else None
             self.update()
-        elif self.state.tool == 'pen' and not self.state.calib:      # Zeichenstift: Hinweis, was ein Klick bewirkt
-            hv = M.pen_hover(self.state, p, self.px())
-            ph = t(M.PEN_HINT[hv['kind']]) if hv else None
+        elif self.state.tool in ('pen', 'line'):      # Einrastmarke; Zeichenstift: Hinweis, was ein Klick bewirkt
+            st = self.state
+            excl = None
+            if st.pen:
+                pit = st.obj_by_id(st.pen['item'])
+                excl = {'c': M.child_by_id(pit, st.pen['path']) if pit else None, 'i': -1}
+            ps0 = M.measure_snap(st, p, self.px(), ev.alt, excl)
+            hv = M.pen_hover(st, p, self.px())
+            st.msnap = ps0 if ps0['kind'] and not hv else None
+            ph = t(M.PEN_HINT[hv['kind']]) if hv and st.tool == 'pen' and not st.calib else None
             if ph != self._pen_hint:
                 self._pen_hint = ph
                 self._sync(False, doc=False)
@@ -1513,12 +1670,18 @@ class Canvas(QWidget):
         QTimer.singleShot(0, lambda: self.handle_drop(files, at))      # Dialoge erst nach dem Drop öffnen
 
     def handle_drop(self, files: list, at: dict | None = None) -> None:
-        """Abgelegte Dateien: *.json -> projectDropped, sonst Rolle erfragen und Bilder importieren."""
+        """Abgelegte Dateien: *.json -> projectDropped, *.dxf/*.dwg -> dxfDropped, sonst Rolle erfragen und Bilder importieren."""
         if not files:
             return
         if files[0].lower().endswith('.json'):
             self.projectDropped.emit(files[0])
             return
-        role = self._ask_role(len(files))
+        cad = [f for f in files if f.lower().endswith(('.dxf', '.dwg'))]          # CAD-Zeichnungen (wie importDxf im Browser)
+        imgs = [f for f in files if not f.lower().endswith(('.dxf', '.dwg'))]
+        for f in cad:
+            self.dxfDropped.emit(f)
+        if not imgs:
+            return
+        role = self._ask_role(len(imgs))
         if role:
-            self.import_files(files, role, at)
+            self.import_files(imgs, role, at)

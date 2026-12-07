@@ -1200,6 +1200,12 @@ class Panel(QScrollArea):
             cb = self._scale_combo('', set_all)
             self.fields['multi_scale'] = cb
             lay.addWidget(self._row(t('Maßstab'), cb))
+            if len([o for o in objs if o.get('type') == 'item']) > 1:
+                jb = self._btn(t('Zu einem Gefäß verbinden'), self.join_vessels,
+                               t('Richtet die Funde an der gemeinsamen Achse aus und legt sie als ein Gefäß zusammen; Lücken im Umriss '
+                                 'werden gestrichelt ergänzt'))
+                self.fields['join'] = jb
+                lay.addWidget(self._btnrow(jb))
         else:
             lay.addWidget(self._h4(t('Auswahl')))
             lay.addWidget(_label(t('Nichts ausgewählt. „＋ Vorzeichnung“ lädt einen Scan zum Nachzeichnen; jede neue Linie '
@@ -1269,8 +1275,67 @@ class Panel(QScrollArea):
             out['Segment löschen'] = self._btn(t('Segment löschen'), delete,
                                                t('Gewähltes Segment entfernen (Entf); eine offene Linie wird dabei geteilt'))
         out['Richtung umkehren'] = self._btn(t('Richtung umkehren'), rev)
+        self.fields.pop('vpart', None)
+        vp = None
+        if it.get('vprof') and c.get('id') != it.get('vprof') and not c.get('gen'):
+            vp = WrapCheck(t('Gehört zum Gefäßprofil'))
+            vp.setChecked(c.get('id') in (it.get('vparts') or []))
+            vp.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            vp.setToolTip(t('Diese Linie zählt zum Profil: Außenkontur, Spiegelung und Lücken (gestrichelt ergänzt) werden automatisch '
+                            'erzeugt'))
+
+            def tog_part(v):
+                M.toggle_vpart(s, it, c, bool(v))
+                self._commit(True)
+            vp.toggled.connect(tog_part)
+            self.fields['vpart'] = vp
+
+        def inner():
+            txt = self.prompt_text(bare(t('Innenseite erzeugen …')), t('Wandstärke in mm (am Original):'), '4')
+            if txt is None:
+                return
+            msg = M.add_inner_side(s, it, c, M.num(txt, 0) or 0)
+            if msg:
+                self._commit(True)
+                self.toast.emit(msg, 3200)
+        out['Innenseite erzeugen …'] = self._btn(t('Innenseite erzeugen …'), inner,
+                                                 t('Erzeugt eine um die Wandstärke versetzte Parallelkurve (zur Achse hin, sonst rechts der '
+                                                   'Laufrichtung)'))
+
+        def detach():
+            msg = M.detach_child(s, it, c)
+            self._commit(True)
+            self.toast.emit(msg, 3200)
+        cid = c.get('id')
+        if any(x is not c and not (x.get('gen') and x.get('gen') == cid) for x in it['ch']):
+            out['Als eigenen Fund herauslösen'] = self._btn(t('Als eigenen Fund herauslösen'), detach,
+                                                            t('Diese Linie (samt ihrer Achse und Spiegelung) wird ein eigener Fund an gleicher Stelle'))
         self.fields['path_buttons2'] = out
-        return self._btnrow(*out.values())
+        row = self._btnrow(*out.values())
+        if vp is None:
+            return row
+        # das (umbrechende) Ankreuzfeld bekommt eine eigene, volle Zeile: im Fließlayout der Knöpfe würde seine Höhe
+        # vor dem ersten Anzeigen mit der Vorgabebreite berechnet und die zweite Zeile abgeschnitten
+        box = QWidget()
+        vl = QVBoxLayout(box)
+        vl.setContentsMargins(0, 0, 0, 0)
+        vl.setSpacing(6)
+        vl.addWidget(vp)
+        vl.addWidget(row)
+        return box
+
+    def join_vessels(self) -> str | None:
+        """„Zu einem Gefäß verbinden“ (joinVessels)."""
+        self._mute += 1
+        try:
+            msg = M.join_vessels(self.state)
+        finally:
+            self._mute -= 1
+        self.canvas.refresh()
+        self.request_refresh(True)
+        if msg:
+            self.toast.emit(msg, 5000)
+        return msg
 
     def _build_item(self, lay: QVBoxLayout, it: dict) -> None:
         s = self.state
@@ -1325,11 +1390,17 @@ class Panel(QScrollArea):
         lay.addWidget(self._row(t('Rand-Ø'), dia, 'cm'))
         c1 = self._check(t('Ø unsicher (Linie unterbrochen)'), it.get('diaUnsure'), lambda v: it.__setitem__('diaUnsure', v))
         c2 = self._check(t('Profil steht rechts'), it.get('profRight'), lambda v: it.__setitem__('profRight', v))
+        c4 = self._check(t('Gegenseite automatisch spiegeln'), it.get('mirrorLive') is not False,
+                         lambda v: it.__setitem__('mirrorLive', v))
+        c4.setToolTip(t('Änderungen am Profil werden auf die gespiegelte Seite übertragen. Ausschalten, um die Gegenseite '
+                        '(z. B. einen Boden) unabhängig zu bearbeiten.'))
+        self.fields['mirror_live'] = c4
         c3 = self._check(t('Radius auf der Tafel angeben'), it.get('showRadius') is not False, lambda v: it.__setitem__('showRadius', v))
         c3.setToolTip(t('Nur sichtbar, wenn unter „Stil & Beschriftung“ eine Radius-Angabe gewählt ist'))
         self.fields['dia_unsure'], self.fields['prof_right'], self.fields['show_radius'] = c1, c2, c3
         lay.addWidget(self._row('', c1))
         lay.addWidget(self._row('', c2))
+        lay.addWidget(self._row('', c4))
         lay.addWidget(self._row('', c3))
         vb = self._btn(amp(t('Achse & Spiegelung erzeugen')), self.build_vessel,
                        t('Erzeugt Mittelachse, Randlinie und die gespiegelte Außenkontur aus dem gezeichneten Profil'))

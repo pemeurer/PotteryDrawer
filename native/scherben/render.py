@@ -400,16 +400,36 @@ def stroke_pen(c: dict, s: float) -> QPen | None:
     return pen
 
 
+CLIP_BIG = 100000
+
+
+def clip_rect(c: dict) -> QRectF | None:
+    """clipX eines Profils (über die Symmetrieachse hinausragender Teil wird ausgeblendet) als Rechteck in lokalen mm."""
+    cx = c.get('clipX')
+    if not isinstance(cx, dict) or not isinstance(cx.get('x'), (int, float)):
+        return None
+    X, B = M.r3(cx['x']), CLIP_BIG
+    if cx.get('side') == 'right':
+        return QRectF(X, -B, B, 2 * B)
+    return QRectF(-B, -B, X + B, 2 * B)
+
+
 def draw_path_child(p: QPainter, c: dict, s: float) -> None:
     if not c.get('pts'):
         return
     qp = path_to_qpath(c)
+    cr = clip_rect(c)
+    if cr is not None:
+        p.save()
+        p.setClipRect(cr, Qt.ClipOperation.IntersectClip)
     fill = c.get('fill')
     if fill and fill != 'none':
         p.fillPath(qp, QBrush(qcolor(fill)))
     pen = stroke_pen(c, s)
     if pen:
         p.strokePath(qp, pen)
+    if cr is not None:
+        p.restore()
 
 
 # ---------- Tafel ----------
@@ -709,6 +729,14 @@ def path_markup(c: dict, s: float) -> str:
             a += ' stroke-dasharray="' + _n(0.01 / s) + ' ' + _n(0.7 / s) + '"'
     else:
         a += ' stroke="none"'
+    cx = c.get('clipX')
+    if cx:                  # über die Symmetrieachse hinausragender Teil (z. B. Boden) wird ausgeblendet
+        cid = 'cx' + _s(c.get('id', 'undefined'))
+        X, BIG = M.r3(cx['x']), CLIP_BIG
+        right = cx.get('side') == 'right'
+        return ('<clipPath id="' + cid + '"><rect x="' + _s(X if right else -BIG) + '" y="' + _s(-BIG) + '" width="' +
+                _s(BIG if right else X + BIG) + '" height="' + _s(2 * BIG) + '"/></clipPath><path' + a + op_attr(c) +
+                ' clip-path="url(#' + cid + ')"/>')
     return '<path' + a + op_attr(c) + '/>'
 
 

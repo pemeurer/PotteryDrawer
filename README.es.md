@@ -29,12 +29,23 @@ PotteryDrawer existe en dos versiones con las mismas funciones y el mismo format
 **Dibujar y calcar**
 - Importación de bocetos a lápiz escaneados (PNG, JPG, TIFF). La resolución del escaneo se lee del archivo; el dibujo aparece a tamaño real (1:1) y se muestra a la escala de la lámina (por defecto esc. 1:3).
 - Pluma como en Illustrator o Photoshop: clic = esquina, arrastrar = curva, clic en el punto inicial = cerrar. Además, mano alzada, línea, rectángulo y elipse.
-- Edición de líneas existentes en cualquier momento: continuarlas o unirlas, añadir o eliminar puntos de anclaje, curvar segmentos arrastrándolos, seleccionar puntos con un marco, dividir líneas, invertir su dirección.
+- Edición de líneas existentes en cualquier momento: continuarlas o unirlas, añadir o eliminar puntos de anclaje, curvar segmentos arrastrándolos (solo cambia el segmento arrastrado), seleccionar puntos con un marco, dividir líneas, invertir su dirección. Manejadores Bézier como en Illustrator o GIMP: un punto de anclaje seleccionado muestra sus propios manejadores y los manejadores contiguos de los puntos vecinos.
+- Ajuste durante la edición: los puntos de anclaje arrastrados, los nuevos puntos de la pluma y el inicio y el final de las líneas nuevas se ajustan a extremos de línea, puntos de anclaje, intersecciones y líneas.
+- *Medir* (regla, tecla M): arrastrar = distancia; clic en una línea = su longitud o su perímetro. Se indica a tamaño real (según la escala de la pieza) y en la lámina; se ajusta a puntos de anclaje, intersecciones y líneas.
+- *Borrar/cortar* (tecla X): arrastrar un recuadro sobre líneas = eliminar la parte interior (con precisión, también en curvas); clic en una línea = dividirla en ese punto (tijeras); Alt+clic = eliminar el tramo.
+- *Transformar:* selección múltiple con Ctrl/⌘+clic y Mayús+clic. Marco de selección con tiradores de esquina (tamaño o escala) y tirador de giro (Mayús = pasos de 15°) para uno o varios objetos. Campo «Transformar» con punto de referencia de 3×3, X/Y, An/Al (proporcional, cambia la escala), ángulo y botones (girar ±90°/±15°, reflejar horizontal/verticalmente, ±10 %). Teclado: Ctrl+←/→ girar, Ctrl+↑/↓ tamaño.
+- *Reemplazar* una imagen o un boceto: una versión revisada ocupa el mismo lugar (se conservan el centro, el giro y la capa). *Pegar en el mismo sitio* (Ctrl+Mayús+V), también en otra lámina.
 - Grosor de línea (por defecto 0,5 pt), color, líneas discontinuas o punteadas, relleno de superficies cerradas, incluso de superficies delimitadas por varias líneas.
 - Deshacer con la tecla Retroceso o Ctrl+Z, rehacer con Ctrl+Y.
 
 **Vasijas y escala**
 - *Reconstruir vasija:* a partir del perfil dibujado y del diámetro del borde se generan el eje central, la línea del borde y el contorno exterior simétrico. Los diámetros inciertos se representan con una línea de borde interrumpida. Un diámetro en el nombre del archivo (p. ej. `…_dm26_…`) se adopta automáticamente.
+- El lado opuesto sigue automáticamente los cambios del perfil («Reflejar automáticamente el lado opuesto», desactivable, p. ej. para fondos). Las partes del perfil situadas más allá del eje (por ejemplo, un fondo) se ocultan.
+- Arrastrar el diámetro directamente en el dibujo (rombo naranja al final de la línea del borde); el valor de la derecha se actualiza a la vez.
+- *Crear el lado interior …:* curva paralela a la distancia del grosor de la pared.
+- *Pertenece al perfil de la vasija:* el contorno exterior y el reflejo se generan a partir de todas las líneas así marcadas; los huecos se completan con líneas discontinuas (por fuera, por dentro y en el lado opuesto).
+- *Unir en una sola vasija:* un fragmento de borde y un fragmento de fondo hallado más tarde (dos piezas) se alinean en el eje común y se fusionan. Un boceto puede importarse en una pieza existente; su centro se ajusta al eje de la vasija.
+- Quien empieza a dibujar fuera de la pieza seleccionada comienza una pieza nueva. *Separar como pieza propia* desprende partes.
 - Cada pieza tiene su propia escala. Arrastrar un tirador de esquina = cambiar la escala; el rótulo (p. ej. «(esc. 2:3)») y el pie de lámina se adaptan automáticamente.
 - *Corregir indicación de escala:* si más tarde se detecta un error de escaneo o de ampliación, la indicación puede modificarse sin cambiar el tamaño del dibujo en la hoja.
 - Las fotos pueden calibrarse mediante dos puntos de distancia conocida.
@@ -44,9 +55,16 @@ PotteryDrawer existe en dos versiones con las mismas funciones y el mismo format
 - Láminas DIN A4 con marco, líneas divisorias de sector horizontales y verticales, títulos de sector y pie de lámina automático.
 - Si los sectores tienen escalas distintas, cada uno recibe su propia línea de escala y el pie común no indica ninguna escala.
 - Ajuste a los centros de los sectores, al eje de la vasija (línea divisoria interior/exterior) y a la altura del borde de los dibujos vecinos; desactivable (tecla S, Alt al arrastrar = libre).
+- Avisos de límite: si una línea, una imagen o un texto cruza el marco o una línea divisoria de sector, aparece a la izquierda de la barra de estado un pequeño botón de aviso; un clic resalta la línea. Aun así, sigue estando permitido.
+- Posición de «Lámina N» en cada lámina: automática (pares a la izquierda/impares a la derecha o pares a la derecha/impares a la izquierda, válida para todo el proyecto en las láminas sin ajuste propio), a la izquierda o a la derecha.
 - Pestaña Capas: reordenar los dibujos y sus partes, cambiar la opacidad, ocultar elementos.
 - Plantillas de estilo basadas en publicaciones reales: *Estándar*, *Archäologie im Rheinland*, *Bonner Jahrbücher*, *Kölner Jahrbuch*; cada ajuste puede modificarse por separado y las fuentes son seleccionables.
 - Exportación como SVG (vectorial), PNG o JPG con 150–1200 dpi; los bocetos no se exportan.
+
+**Intercambio con CAD (DXF)**
+- Importación DXF de dibujos de AutoCAD, QGIS, Illustrator, etc.: líneas, polilíneas, arcos, círculos, elipses, splines, textos y bloques.
+- Exportación DXF: las piezas seleccionadas a tamaño real o la lámina completa a tamaño de papel; capas para el marco, las piezas y los rótulos; las líneas discontinuas se conservan y las curvas se escriben como splines. Las imágenes no se incluyen en el DXF.
+- DWG es un formato cerrado de Autodesk: un archivo DWG se reconoce y se muestra la indicación de guardarlo en AutoCAD como DXF (o de convertirlo con el ODA File Converter gratuito).
 
 **Idiomas**
 - Interfaz en alemán, inglés, francés, italiano, griego, turco, rumano y español; se cambia con la bandera de arriba a la derecha.
@@ -96,7 +114,10 @@ Los proyectos se guardan como `*.potterydrawer.json` (con las imágenes incrusta
 | L / R / E | Línea, rectángulo, elipse | G / T | Rellenar, texto |
 | Retroceso / Ctrl+Z | Deshacer | Ctrl+Y | Rehacer |
 | S | Activar/desactivar ajuste | N | Empezar una pieza nueva |
-| O | Mostrar/ocultar bocetos | F1 | Ayuda |
+| M | Medir | X | Borrar/cortar |
+| Ctrl+← / → | Girar | Ctrl+↑ / ↓ | Cambiar el tamaño |
+| Ctrl+Mayús+V | Pegar en el mismo sitio | O | Mostrar/ocultar bocetos |
+| F1 | Ayuda | | |
 
 ## Para desarrolladores
 

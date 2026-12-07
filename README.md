@@ -29,12 +29,23 @@ PotteryDrawer comes in two versions with the same features and the same project 
 **Drawing and tracing**
 - Import scanned pencil drawings (PNG, JPG, TIFF). The scan resolution is read from the file, so the drawing appears at its true size (1:1) and is shown at the plate scale (default 1:3).
 - Pen tool like in Illustrator or Photoshop: click for corners, drag for curves, close on the start point. Freehand, line, rectangle and ellipse tools.
-- Edit existing lines at any time: continue or join lines, add or delete anchor points, bend a segment by dragging it, select points with a marquee, split a line, reverse its direction.
+- Edit existing lines at any time: continue or join lines, add or delete anchor points, bend a segment by dragging it (only that segment changes), select points with a marquee, split a line, reverse its direction. Bezier handles like in Illustrator or GIMP: a selected anchor point shows its own handles and the facing handles of its neighbours.
+- Snapping while editing: dragged anchor points, new pen points and the start and end of new lines snap to line ends, anchor points, intersections and lines.
+- *Measure* (ruler, key M): drag for a distance, click a line for its length or perimeter. Shown at actual size (using the scale of the find) and on the plate; snaps to anchor points, intersections and lines.
+- *Erase/cut* (key X): drag a frame over lines to remove the part inside (exact, also on curves); click a line to split it there (scissors); Alt+click removes a segment.
+- *Transform:* multiple selection with Ctrl/⌘-click and Shift-click. Selection frame with corner handles (size or scale) and a rotation handle (Shift = 15° steps) for one or several objects. A "Transform" box with 3×3 reference point, X/Y, W/H (proportional, changes the scale), angle and buttons (rotate ±90°/±15°, flip horizontally/vertically, ±10 %). Keyboard: Ctrl+←/→ rotate, Ctrl+↑/↓ size.
+- *Replace* an image or pencil draft with a revised version in the same place (centre, rotation and layer are kept). *Paste in place* (Ctrl+Shift+V), also onto another plate.
 - Line width (default 0.5 pt), colour, dashed/dotted lines, filling of closed areas — also areas enclosed by several lines.
 - Undo with Backspace or Ctrl+Z, redo with Ctrl+Y.
 
 **Vessels and scale**
 - *Reconstruct vessel:* from the drawn profile and the rim diameter, PotteryDrawer creates the central axis, the rim line and the mirrored outer contour. Uncertain diameters are shown with an interrupted rim line. A diameter in the file name (e.g. `…_dm26_…`) is taken over automatically.
+- The opposite side follows changes to the profile automatically ("Mirror opposite side automatically", can be switched off, e.g. for bases). Parts of the profile beyond the axis (such as a base) are hidden.
+- Drag the diameter directly on the drawing (orange diamond at the end of the rim line); the value on the right is updated.
+- *Create inner side …:* a parallel curve at the wall thickness.
+- *Part of the vessel profile:* outer contour and mirrored side are built from all lines marked this way; gaps are completed with dashed lines (outside, inside and on the opposite side).
+- *Join into one vessel:* a rim sherd and a base sherd found later (two finds) are aligned on the common axis and merged. A pencil draft can be imported into an existing find; its centre snaps to the vessel axis.
+- Drawing that starts outside the selected find begins a new find. *Detach as separate find* splits parts off.
 - Every find has its own scale. Drag a corner to rescale; the label (e.g. "(M. 2:3)") and the caption adapt automatically.
 - *Correct scale statement:* if a scanning or enlargement error is noticed later, the stated scale can be changed without changing the size of the drawing on the sheet.
 - Photos can be calibrated with two points of known distance.
@@ -44,9 +55,16 @@ PotteryDrawer comes in two versions with the same features and the same project 
 - DIN A4 plates with frame, horizontal and vertical section dividers, section headings and automatic captions.
 - If sections use different scales, each section gets its own scale line and the common caption omits the scale.
 - Snapping to section centres, to the vessel axis (the inside/outside divider) and to the rim height of neighbouring drawings — switchable (key S, Alt = free while dragging).
+- Boundary warnings: when a line, image or text crosses the frame or a section divider, a small warning button appears at the left of the status bar; clicking it highlights the line. It is still allowed.
+- Position of "Plate N" per plate: automatic (even left/odd right or even right/odd left, valid project-wide for plates without their own setting), left or right.
 - Layers tab: reorder drawings and their parts, change opacity, hide elements.
 - Style presets after real publications: *Standard*, *Archäologie im Rheinland*, *Bonner Jahrbücher*, *Kölner Jahrbuch* — every setting can be adjusted individually, fonts can be changed.
 - Export as SVG (vector), PNG or JPG with 150–1200 dpi; pencil drafts are left out of the export.
+
+**CAD exchange (DXF)**
+- DXF import of drawings from AutoCAD, QGIS, Illustrator and others: lines, polylines, arcs, circles, ellipses, splines, texts and blocks.
+- DXF export: selected finds at actual size or the whole plate at paper size; layers for frame, finds and labels; dashed lines are kept, curves are written as splines. Images are not included in the DXF.
+- DWG is a closed Autodesk format: a DWG file is recognised, with a note to save it as DXF in AutoCAD (or convert it with the free ODA File Converter).
 
 **Languages**
 - User interface in German, English, French, Italian, Greek, Turkish, Romanian and Spanish — switch with the flag at the top right.
@@ -96,7 +114,10 @@ Projects are saved as `*.potterydrawer.json` (images embedded). Both versions re
 | L / R / E | Line, rectangle, ellipse | G / T | Fill, text |
 | Backspace / Ctrl+Z | Undo | Ctrl+Y | Redo |
 | S | Snapping on/off | N | Start a new find |
-| O | Show/hide pencil drafts | F1 | Help |
+| M | Measure | X | Erase/cut |
+| Ctrl+← / → | Rotate | Ctrl+↑ / ↓ | Change size |
+| Ctrl+Shift+V | Paste in place | O | Show/hide pencil drafts |
+| F1 | Help | | |
 
 ## For developers
 

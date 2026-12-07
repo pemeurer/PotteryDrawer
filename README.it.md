@@ -29,12 +29,23 @@ PotteryDrawer è disponibile in due versioni, con le stesse funzioni e lo stesso
 **Disegno e ricalco**
 - Importazione di bozze a matita scansionate (PNG, JPG, TIFF). La risoluzione della scansione viene letta dal file; il disegno compare in grandezza reale (1:1) ed è mostrato nella scala della tavola (predefinita 1:3).
 - Penna come in Illustrator o Photoshop: clic = angolo, trascina = curva, clic sul punto iniziale = chiudi. Inoltre mano libera, linea, rettangolo ed ellisse.
-- Le linee esistenti si possono modificare in qualsiasi momento: continuarle o unirle, aggiungere o eliminare punti di ancoraggio, curvare i segmenti trascinandoli, selezionare punti con un riquadro, dividere le linee, invertirne la direzione.
+- Le linee esistenti si possono modificare in qualsiasi momento: continuarle o unirle, aggiungere o eliminare punti di ancoraggio, curvare i segmenti trascinandoli (cambia solo il segmento trascinato), selezionare punti con un riquadro, dividere le linee, invertirne la direzione. Maniglie di Bézier come in Illustrator o GIMP: un punto di ancoraggio selezionato mostra le proprie maniglie e quelle dei punti vicini rivolte verso di esso.
+- Aggancio durante la modifica: i punti di ancoraggio trascinati, i nuovi punti della penna e l'inizio e la fine delle nuove linee si agganciano a estremità di linee, punti di ancoraggio, intersezioni e linee.
+- *Misura* (righello, tasto M): trascina = distanza, clic su una linea = la sua lunghezza o il suo perimetro. Il valore è indicato in grandezza reale (secondo la scala del reperto) e sulla tavola; aggancio a punti di ancoraggio, intersezioni e linee.
+- *Gomma/forbici* (tasto X): trascinando un riquadro sulle linee si rimuove la parte al suo interno (con precisione, anche sulle curve); clic su una linea = dividerla in quel punto (forbici); Alt+clic = rimuovi il segmento.
+- *Trasforma:* selezione multipla con Ctrl/⌘+clic e Maiusc+clic. Riquadro di selezione con maniglie d'angolo (dimensione o scala) e maniglia di rotazione (Maiusc = passi di 15°) per uno o più oggetti. Campo «Trasforma» con punto di riferimento 3×3, X/Y, L/A (proporzionale, cambia la scala), angolo e pulsanti (ruota di ±90°/±15°, rifletti orizzontalmente/verticalmente, ±10 %). Da tastiera: Ctrl+←/→ ruota, Ctrl+↑/↓ dimensione.
+- *Sostituisci* immagine o bozza a matita: una versione rielaborata prende lo stesso posto (centro, rotazione e livello restano invariati). *Incolla nella posizione originale* (Ctrl+Maiusc+V), anche su un'altra tavola.
 - Spessore della linea (predefinito 0,5 pt), colore, linee tratteggiate/punteggiate, riempimento di aree chiuse, anche di aree racchiuse da più linee.
 - Annulla con Backspace o Ctrl+Z, ripeti con Ctrl+Y.
 
 **Vasi e scala**
 - *Ricostruisci vaso:* dal profilo disegnato e dal diametro dell'orlo si ottengono l'asse centrale, la linea dell'orlo e il contorno esterno speculare. I diametri incerti sono rappresentati con una linea dell'orlo interrotta. Un diametro indicato nel nome del file (ad es. `…_dm26_…`) viene acquisito automaticamente.
+- Il lato opposto segue automaticamente le modifiche al profilo («Specchia automaticamente il lato opposto», disattivabile, ad es. per i fondi). Le parti del profilo oltre l'asse (ad esempio un fondo) vengono nascoste.
+- Il diametro si può trascinare direttamente nel disegno (rombo arancione all'estremità della linea dell'orlo); il valore a destra si aggiorna di conseguenza.
+- *Crea il lato interno …:* curva parallela alla distanza dello spessore della parete.
+- *Fa parte del profilo del vaso:* il contorno esterno e la specchiatura si ottengono da tutte le linee così contrassegnate; le lacune vengono completate con linea tratteggiata (all'esterno, all'interno e sul lato opposto).
+- *Unisci in un unico vaso:* un frammento d'orlo e un frammento di fondo trovato in seguito (due reperti) vengono allineati sull'asse comune e riuniti. Una bozza a matita si può importare in un reperto esistente; il suo centro si aggancia all'asse del vaso.
+- Chi inizia a disegnare fuori dal reperto selezionato inizia un nuovo reperto. *Separa come reperto a sé* stacca alcune parti.
 - Ogni reperto ha una propria scala. Trascinando un angolo si cambia la scala; l'etichetta (ad es. «(scala 2:3)») e la didascalia della tavola si adeguano.
 - *Correggi indicazione di scala:* se in seguito si scopre un errore di scansione o di ingrandimento, l'indicazione può essere corretta senza modificare le dimensioni del disegno sul foglio.
 - Le foto si possono calibrare tramite due punti a distanza nota.
@@ -44,9 +55,16 @@ PotteryDrawer è disponibile in due versioni, con le stesse funzioni e lo stesso
 - Tavole DIN A4 con cornice, linee divisorie orizzontali e verticali tra i settori, titoli dei settori e didascalia automatica.
 - Se i settori hanno scale diverse, ciascuno riceve una propria riga di scala e la didascalia comune non indica alcuna scala.
 - Aggancio al centro dei settori, all'asse del vaso (linea interno/esterno) e all'altezza dell'orlo dei disegni vicini, disattivabile (tasto S, Alt durante il trascinamento = libero).
+- Avvisi sui limiti: se una linea, un'immagine o un testo attraversa la cornice o una linea divisoria tra i settori, a sinistra nella barra di stato compare un piccolo pulsante di avviso; un clic evidenzia la linea. L'operazione resta comunque consentita.
+- Posizione di «Tavola N» per ogni tavola: automatica (pari a sinistra/dispari a destra oppure pari a destra/dispari a sinistra, valida per tutto il progetto per le tavole senza impostazione propria), a sinistra o a destra.
 - Scheda Livelli: riordinare i disegni e le loro parti, cambiarne l'opacità, nasconderli.
 - Stili ispirati a pubblicazioni reali: *Standard*, *Archäologie im Rheinland*, *Bonner Jahrbücher*, *Kölner Jahrbuch*; ogni impostazione è regolabile singolarmente e i caratteri sono a scelta.
 - Esportazione in SVG (vettoriale), PNG o JPG da 150 a 1200 dpi; le bozze a matita non vengono esportate.
+
+**Scambio con CAD (DXF)**
+- Importazione DXF di disegni da AutoCAD, QGIS, Illustrator e altri: linee, polilinee, archi, cerchi, ellissi, spline, testi e blocchi.
+- Esportazione DXF: reperti selezionati in dimensioni reali oppure l'intera tavola in dimensioni di stampa; livelli separati per cornice, reperti e didascalie; le linee tratteggiate vengono mantenute, le curve sono scritte come spline. Le immagini non sono incluse nel DXF.
+- DWG è un formato chiuso di Autodesk: un file DWG viene riconosciuto, con l'indicazione di salvarlo in AutoCAD come DXF (oppure di convertirlo con l'ODA File Converter gratuito).
 
 **Lingue**
 - Interfaccia in tedesco, inglese, francese, italiano, greco, turco, rumeno e spagnolo: si cambia con la bandierina in alto a destra.
@@ -96,7 +114,10 @@ I progetti vengono salvati come `*.potterydrawer.json` (con le immagini incorpor
 | L / R / E | Linea, rettangolo, ellisse | G / T | Riempi, testo |
 | Backspace / Ctrl+Z | Annulla | Ctrl+Y | Ripeti |
 | S | Aggancio on/off | N | Inizia un nuovo reperto |
-| O | Mostra/nascondi bozze a matita | F1 | Aiuto |
+| M | Misura | X | Gomma/forbici |
+| Ctrl+← / → | Ruota | Ctrl+↑ / ↓ | Cambia dimensione |
+| Ctrl+Maiusc+V | Incolla nella posizione originale | O | Mostra/nascondi bozze a matita |
+| F1 | Aiuto | | |
 
 ## Per gli sviluppatori
 

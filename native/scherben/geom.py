@@ -42,7 +42,7 @@ def js_str(n) -> str:
         return str(int(f))
     s = repr(f)
     if 'e' in s or 'E' in s:
-        if 1e-7 <= abs(f) < 1e21:
+        if 1e-6 <= abs(f) < 1e21:        # Dezimalschreibweise wie ECMAScript: nur für Exponenten -6 < n <= 21
             s = format(Decimal(s), 'f')
         else:
             m, e = s.split('e')
@@ -170,7 +170,8 @@ def nearest(path: dict, p: dict) -> dict:
     """Nächster Punkt auf dem Pfad: {'seg','t','dist','x','y'} (t in [0,1] innerhalb des Segments)."""
     best = {'dist': INF, 'seg': -1, 't': 0, 'x': 0, 'y': 0}
     px, py = p['x'], p['y']
-    for i, s in enumerate(segments(path)):
+    segs = segments(path)
+    for i, s in enumerate(segs):
         n = 1 if _is_line(s) else 24
         prev = s[0]
         for k in range(1, n + 1):
@@ -186,6 +187,10 @@ def nearest(path: dict, p: dict) -> dict:
             if d < best['dist']:
                 best = {'dist': d, 'seg': i, 't': (k - 1 + u) / n, 'x': x, 'y': y}
             prev = q
+    # Gerade Segmente (entartete Griffe): Position(t) = lerp(a, b, t²(3−2t)). Der gefundene Anteil ist linear,
+    # insert_point/bez erwarten aber den Kurvenparameter – Umkehrung der Glättungsfunktion (wie js/geom.js).
+    if best['seg'] >= 0 and _is_line(segs[best['seg']]):
+        best['t'] = 0.5 - math.sin(math.asin(1 - 2 * max(0.0, min(1.0, best['t']))) / 3)
     return best
 
 

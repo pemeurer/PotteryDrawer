@@ -375,7 +375,7 @@ def test_direct_canvas():
     q = G.bez(seg, max(0.15, min(0.85, hs['t'])))
     assert abs(q['y'] - 10) < 1e-3 and abs(q['x'] - 45) < 1e-3, q
     a1 = c['pts'][1]
-    assert M.is_smooth(a1), a1                                      # glatter Nachbar bleibt glatt
+    assert a1['ix'] == -5 and a1['iy'] == 0, a1                     # nur dieses Segment biegt sich, der Nachbar bleibt
     assert st.sel['seg'] is None
     shot(cv, 'r3_direct_bend.png')
     # Klick auf ein Segment wählt es; Panel zeigt „Segment löschen“
@@ -459,7 +459,7 @@ def test_path_buttons():
     w.panel.refresh(True)
     pump()
     b = w.panel.fields['path_buttons2']
-    assert list(b) == ['Fortsetzen', 'Richtung umkehren'], list(b)
+    assert list(b) == ['Fortsetzen', 'Richtung umkehren', 'Innenseite erzeugen …'], list(b)
     assert b['Fortsetzen'].toolTip().startswith('Am Linienende mit dem Zeichenstift')
     # Umkehren
     before = [(p_['x'], p_['y']) for p_ in c['pts']]
@@ -472,7 +472,7 @@ def test_path_buttons():
     w.canvas.refresh()
     pump(4)
     b = w.panel.fields['path_buttons2']
-    assert list(b) == ['Fortsetzen', 'Punkt löschen', 'Hier auftrennen', 'Richtung umkehren'], list(b)
+    assert list(b) == ['Fortsetzen', 'Punkt löschen', 'Hier auftrennen', 'Richtung umkehren', 'Innenseite erzeugen …'], list(b)
     shot(w.panel, 'r3_path_buttons.png')
     b['Hier auftrennen'].click()
     pump()

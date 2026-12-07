@@ -645,6 +645,7 @@ def test_restate():
     w.panel.refresh(True)
     pump()
     b0 = M.item_bbox(a, False)
+    pb0 = M.item_bbox({'x': a['x'], 'y': a['y'], 'scale': a['scale'], 'ch': [M.child_by_id(a, a['vprof'])]})
     dia0 = a['dia']
     asked = []
     w.panel.prompt_text = lambda title, label, default='': (asked.append((title, label, default)), '1:2')[1]
@@ -653,8 +654,12 @@ def test_restate():
     b1 = M.item_bbox(a, False)
     assert asked and asked[0][2] == '1:3' and 'Welcher Maßstab stimmt' in asked[0][1]
     assert a['scale'] == '1:2' and a['approx'] is False
+    # die Gegenseite folgt automatisch (syncVessels): Ø wird auf 0,01 cm gerundet, daher minimal andere Spiegelung
+    prof = M.child_by_id(a, a['vprof'])
+    pb1 = M.item_bbox({'x': a['x'], 'y': a['y'], 'scale': a['scale'], 'ch': [prof]})
     for k in b0:
-        assert close(b0[k], b1[k], 1e-9), (k, b0[k], b1[k])
+        assert close(b0[k], b1[k], 0.05), (k, b0[k], b1[k])
+    assert all(close(pb0[k], pb1[k], 1e-9) for k in pb0), (pb0, pb1)
     assert close(a['dia'], round(dia0 * (1 / 3) / (1 / 2) * 100) / 100)
     assert w.last_toast == 'Maßstabsangabe auf 1:2 korrigiert – Größe auf dem Blatt unverändert.'
     w.panel.prompt_text = lambda *a_, **k_: None                     # Abbrechen ändert nichts

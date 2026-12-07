@@ -193,16 +193,16 @@ def test_pen():
     assert not cv.is_pen_active() and len(st.page()['objs']) == 2
     p2 = st.page()['objs'][1]['ch'][0]
     assert len(p2['pts']) == 3 and not p2['closed']
-    click(cv, 130, 90); click(cv, 150, 90)                # zeichnet in denselben (gewählten) Fund weiter
+    click(cv, 123, 84); click(cv, 150, 90)                # zeichnet in denselben (gewählten) Fund weiter (Start ≤ 5 mm daneben)
     key(cv, Qt.Key.Key_Escape)
     assert not cv.is_pen_active() and len(st.page()['objs']) == 2 and len(st.page()['objs'][1]['ch']) == 2
-    click(cv, 130, 120); click(cv, 150, 120)
+    click(cv, 130, 94); click(cv, 150, 120)
     dblclick(cv, 170, 120)                                # wie JS: der Doppelklick-Punkt selbst wird verworfen
     assert not cv.is_pen_active()
     p4 = st.page()['objs'][1]['ch'][2]
     assert len(p4['pts']) == 2, len(p4['pts'])
     # Werkzeugwechsel schließt offenen Pfad ab
-    click(cv, 30, 200); click(cv, 50, 200)
+    click(cv, 100, 124); click(cv, 50, 200)
     assert key(cv, Qt.Key.Key_V, 'v')
     assert st.tool == 'select' and not cv.is_pen_active() and len(st.page()['objs'][1]['ch']) == 4
     print('ok pen')
@@ -214,29 +214,33 @@ def test_shapes():
     drag(cv, (30, 150), (60, 170))
     it = st.page()['objs'][0]
     ln = it['ch'][0]
+
+    def allp():             # Formen, die mehr als 5 mm neben dem gewählten Fund beginnen, sind neue Funde
+        return [c for o in st.page()['objs'] for c in o['ch']]
     assert len(ln['pts']) == 2 and not ln['closed']
     assert close(ln['pts'][1]['x'], 90, 1e-6) and close(ln['pts'][1]['y'], 60, 1e-6)
     drag(cv, (30, 180), (60, 182), SHIFT)                 # ⇧ = waagrecht
-    l2 = it['ch'][1]
+    l2 = allp()[1]
     assert close(l2['pts'][0]['y'], l2['pts'][1]['y'], 1e-6) and l2['pts'][1]['x'] > l2['pts'][0]['x']
-    n = len(it['ch'])
+    n = len(allp())
     drag(cv, (100, 100), (100.3, 100.2))                  # zu kurz: nichts
-    assert len(it['ch']) == n
+    assert len(allp()) == n
     key(cv, Qt.Key.Key_R, 'r')
     drag(cv, (70, 150), (100, 170))
-    rc = it['ch'][-1]
-    assert rc['closed'] and [(round(p['x'], 6), round(p['y'], 6)) for p in rc['pts']] == [(120, 0), (210, 0), (210, 60), (120, 60)]
+    rc = allp()[-1]
+    rit = next(o for o in st.page()['objs'] if any(c is rc for c in o['ch']))
+    assert rc['closed'] and [(round(M.to_page(rit, p)['x'], 6), round(M.to_page(rit, p)['y'], 6)) for p in rc['pts']] ==         [(70, 150), (100, 150), (100, 170), (70, 170)]
     drag(cv, (70, 180), (100, 190), SHIFT)                # Quadrat
-    sqr = it['ch'][-1]
+    sqr = allp()[-1]
     assert close(sqr['pts'][2]['x'] - sqr['pts'][0]['x'], 90, 1e-6) and close(sqr['pts'][2]['y'] - sqr['pts'][0]['y'], 90, 1e-6)
     key(cv, Qt.Key.Key_E, 'e')
     drag(cv, (110, 150), (150, 170))
-    el = it['ch'][-1]
+    el = allp()[-1]
     assert el['closed'] and len(el['pts']) == 4 and any(p['ox'] or p['oy'] for p in el['pts'])
     bb = G.poly_bbox(G.flatten(el))
     assert abs(bb['x1'] - bb['x0'] - 120) < 0.5 and abs(bb['y1'] - bb['y0'] - 60) < 0.5
     drag(cv, (110, 180), (150, 190), SHIFT)               # Kreis
-    bb = G.poly_bbox(G.flatten(it['ch'][-1]))
+    bb = G.poly_bbox(G.flatten(allp()[-1]))
     assert abs((bb['x1'] - bb['x0']) - (bb['y1'] - bb['y0'])) < 0.5
     assert len(st.history) == 1 + 6                       # jede Form ein Verlaufsschritt, der verworfene Klick keiner
     print('ok shapes')

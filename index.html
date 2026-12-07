@@ -18,10 +18,12 @@
       <hr>
       <a data-cmd="importVorlage"><span data-i18n>Vorzeichnung importieren…</span></a>
       <a data-cmd="importFoto"><span data-i18n>Foto importieren…</span></a>
+      <a data-cmd="importDxf"><span data-i18n>DXF/DWG importieren…</span></a>
       <hr>
       <a data-cmd="exportSvg"><span data-i18n>Exportieren als SVG…</span></a>
       <a data-cmd="exportPng"><span data-i18n>Exportieren als PNG…</span></a>
       <a data-cmd="exportJpg"><span data-i18n>Exportieren als JPG…</span></a>
+      <a data-cmd="exportDxf"><span data-i18n>Exportieren als DXF (CAD)…</span></a>
     </div></div>
     <div class="menu"><button data-i18n>Bearbeiten</button><div class="dd">
       <a data-cmd="undo"><span data-i18n>Rückgängig</span> <kbd data-i18n>Strg+Z / ⌫</kbd></a>
@@ -85,10 +87,11 @@
 
 <footer id="bottom">
   <div id="tabs"></div>
-  <div id="status"><span id="stHint"></span><span id="stPos"></span><span id="stZoom"></span><a id="credit" data-cmd="about" data-i18n-title title="Lizenz, Gewährleistung, Unterstützung">© 2026 Peter Meurer · GNU GPL v3</a></div>
+  <div id="status"><button id="stWarn" hidden data-i18n-title title="Klick: betroffene Linie markieren (erlaubt bleibt es trotzdem)"></button><span id="stHint"></span><span id="stPos"></span><span id="stZoom"></span><a id="credit" data-cmd="about" data-i18n-title title="Lizenz, Gewährleistung, Unterstützung">© 2026 Peter Meurer · GNU GPL v3</a></div>
 </footer>
 
 <input type="file" id="fileImg" accept="image/*,.tif,.tiff" multiple hidden>
+<input type="file" id="fileDxf" accept=".dxf,.dwg" hidden>
 <input type="file" id="fileProj" accept=".json,.scherben" hidden>
 
 <dialog id="dlgExport">
@@ -144,7 +147,7 @@
       <tr><td data-i18n-html><kbd>Leertaste</kbd>+Ziehen</td><td data-i18n>Ansicht verschieben</td><td data-i18n>Mausrad</td><td data-i18n>Zoomen</td></tr>
       <tr><td><kbd data-i18n>Entf</kbd></td><td data-i18n>Löschen</td><td data-i18n>Pfeiltasten</td><td data-i18n>0,1 mm schieben (⇧ = 1 mm)</td></tr>
       <tr><td><kbd data-i18n>Strg+←/→</kbd></td><td data-i18n>Auswahl drehen (15°, ⇧ = 1°)</td><td><kbd data-i18n>Strg+↑/↓</kbd></td><td data-i18n>Auswahl vergrößern/verkleinern (10 %, ⇧ = 1 %)</td></tr>
-      <tr><td><kbd>M</kbd></td><td data-i18n>Messen (Länge, Abstand)</td><td></td><td></td></tr>
+      <tr><td><kbd>M</kbd></td><td data-i18n>Messen (Länge, Abstand)</td><td><kbd>X</kbd></td><td data-i18n>Radieren/Schneiden</td></tr>
       <tr><td><kbd>S</kbd></td><td data-i18n>Einrasten an/aus (Alt beim Ziehen = frei)</td></tr>
       <tr><td><kbd>N</kbd></td><td data-i18n>Neuer Fund beginnen</td><td><kbd>O</kbd></td><td data-i18n>Vorzeichnungen ein/aus</td></tr>
       <tr><td data-i18n>Doppelklick</td><td data-i18n>Direktauswahl: Punkt einfügen / Ecke↔Kurve</td><td><kbd>⇧</kbd></td><td data-i18n>45°-Raster, proportional</td></tr>
@@ -158,6 +161,7 @@
 <script src="js/tiff.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/i18nrt.js"></script>
+<script src="js/dxf.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -29,12 +29,23 @@ PotteryDrawer există în două versiuni, cu aceleași funcții și același for
 **Desenare și trasare**
 - Importul schițelor în creion scanate (PNG, JPG, TIFF). Rezoluția de scanare este citită din fișier; desenul apare la mărimea reală (1:1) și este afișat la scara planșei (implicit sc. 1:3).
 - Stilou ca în Illustrator sau Photoshop: clic = colț, tragere = curbă, clic pe punctul de start = închidere. În plus: desen liber, linie, dreptunghi și elipsă.
-- Liniile existente pot fi editate oricând: continuare sau unire, adăugarea ori ștergerea punctelor de ancorare, curbarea segmentelor prin tragere, selectarea punctelor cu un chenar, împărțirea liniilor, inversarea direcției.
+- Liniile existente pot fi editate oricând: continuare sau unire, adăugarea ori ștergerea punctelor de ancorare, curbarea segmentelor prin tragere (se modifică doar segmentul tras), selectarea punctelor cu un chenar, împărțirea liniilor, inversarea direcției. Mânere Bézier ca în Illustrator sau GIMP: un punct de ancorare selectat își arată propriile mânere și mânerele punctelor vecine orientate spre el.
+- Fixare la editare: punctele de ancorare trase, punctele noi ale stiloului, precum și începutul și sfârșitul liniilor noi se fixează pe capete de linii, puncte de ancorare, intersecții și linii.
+- *Măsurare* (riglă, tasta M): tragere = distanță, clic pe o linie = lungimea, respectiv perimetrul ei. Afișare în mărime reală (după scara piesei) și pe planșă; fixare pe puncte de ancorare, intersecții și linii.
+- *Radieră/foarfecă* (tasta X): trageți un cadru peste linii = elimină partea din interior (exact, inclusiv la curbe); clic pe o linie = o desparte acolo (foarfecă); Alt+clic = elimină segmentul.
+- *Transformare:* selecție multiplă cu Ctrl/⌘+clic și Shift+clic. Cadru de selecție cu mânere în colțuri (mărime, respectiv scară) și mâner de rotire (Shift = pași de 15°) pentru unul sau mai multe obiecte. Câmpul „Transformare” cu punct de referință 3×3, X/Y, L/Î (proporțional, modifică scara), unghi și butoane (rotire ±90°/±15°, oglindire orizontală/verticală, ±10 %). Tastatură: Ctrl+←/→ rotire, Ctrl+↑/↓ mărime.
+- *Înlocuirea* imaginii sau a schiței: o versiune revizuită este așezată în același loc (centrul, rotirea și stratul se păstrează). *Lipire în poziția originală* (Ctrl+Shift+V), inclusiv pe o altă planșă.
 - Grosimea liniei (implicit 0,5 pt), culoare, linii întrerupte/punctate, umplerea suprafețelor închise – inclusiv a suprafețelor delimitate de mai multe linii.
 - Anulare cu Backspace sau Ctrl+Z, refacere cu Ctrl+Y.
 
 **Vase și scară**
 - *Reconstituie vasul:* din profilul desenat și diametrul buzei rezultă axa centrală, linia buzei și conturul exterior oglindit. Diametrele nesigure sunt redate cu linia buzei întreruptă. Un diametru din numele fișierului (de ex. `…_dm26_…`) este preluat automat.
+- Partea opusă urmează automat modificările profilului („Oglindește automat partea opusă”; se poate dezactiva, de ex. pentru funduri). Părțile profilului aflate dincolo de axă (de pildă un fund) sunt ascunse.
+- Diametrul poate fi tras direct în desen (romb portocaliu la capătul liniei buzei); valoarea din dreapta se actualizează odată cu el.
+- *Creează fața interioară …:* curbă paralelă la distanța grosimii peretelui.
+- *Aparține profilului vasului:* conturul exterior și partea oglindită rezultă din toate liniile marcate astfel; lacunele sunt completate cu linie întreruptă (în exterior, în interior și pe partea opusă).
+- *Unește într-un singur vas:* un fragment de buză și un fragment de fund găsit ulterior (două piese) sunt aliniate pe axa comună și reunite. O schiță poate fi importată într-o piesă existentă; centrul ei se fixează pe axa vasului.
+- Cine începe să deseneze în afara piesei selectate începe o piesă nouă. *Separă ca piesă separată* desparte părți din ea.
 - Fiecare piesă are propria scară. Trageți de un colț pentru a schimba scara; inscripția (de ex. „(sc. 2:3)”) și legenda planșei se adaptează automat.
 - *Corectează indicația de scară:* dacă mai târziu se observă o eroare de scanare sau de mărire, indicația poate fi modificată fără a schimba mărimea desenului pe foaie.
 - Fotografiile pot fi calibrate cu ajutorul a două puncte aflate la o distanță cunoscută.
@@ -44,9 +55,16 @@ PotteryDrawer există în două versiuni, cu aceleași funcții și același for
 - Planșe DIN A4 cu chenar, linii de separare orizontale și verticale între sectoare, titluri de sector și legendă automată.
 - Dacă sectoarele au scări diferite, fiecare primește propriul rând de scară, iar legenda comună nu mai menționează scara.
 - Fixare pe centrele sectoarelor, pe axa vasului (linia de separare interior/exterior) și pe înălțimea buzei desenelor vecine – poate fi dezactivată (tasta S; Alt apăsat la tragere = liber).
+- Avertismente de limită: dacă o linie, o imagine sau un text traversează chenarul sau o linie de separare între sectoare, în stânga barei de stare apare un mic buton de avertizare; un clic evidențiază linia. Situația rămâne totuși permisă.
+- Poziția „Planșa N” pentru fiecare planșă: automat (pare la stânga/impare la dreapta sau pare la dreapta/impare la stânga, valabil în tot proiectul pentru planșele fără setare proprie), la stânga sau la dreapta.
 - Fila Straturi: reordonarea desenelor și a părților lor, modificarea opacității, ascunderea elementelor.
 - Stiluri prestabilite după publicații reale: *Standard*, *Archäologie im Rheinland*, *Bonner Jahrbücher*, *Kölner Jahrbuch* – fiecare setare poate fi ajustată individual, iar fonturile pot fi alese.
 - Export ca SVG (vectorial), PNG sau JPG la 150–1200 dpi; schițele nu sunt incluse în export.
+
+**Schimb de date cu CAD (DXF)**
+- Import DXF pentru desene din AutoCAD, QGIS, Illustrator etc.: linii, polilinii, arce, cercuri, elipse, spline, texte și blocuri.
+- Export DXF: piesele selectate în mărime reală sau întreaga planșă la dimensiunea hârtiei; straturi pentru chenar, piese și inscripții; liniile întrerupte se păstrează, curbele sunt scrise ca spline. Imaginile nu sunt incluse în DXF.
+- DWG este un format închis Autodesk: un fișier DWG este recunoscut, cu indicația de a-l salva în AutoCAD ca DXF (sau de a-l converti cu ODA File Converter, gratuit).
 
 **Limbi**
 - Interfață în germană, engleză, franceză, italiană, greacă, turcă, română și spaniolă – comutare prin steagul din dreapta sus.
@@ -96,7 +114,10 @@ Proiectele sunt salvate ca `*.potterydrawer.json` (cu imaginile încorporate). A
 | L / R / E | Linie, dreptunghi, elipsă | G / T | Umplere, text |
 | Backspace / Ctrl+Z | Anulează | Ctrl+Y | Refă |
 | S | Fixare pornită/oprită | N | Începe o piesă nouă |
-| O | Schițe afișate/ascunse | F1 | Ajutor |
+| M | Măsurare | X | Radieră/foarfecă |
+| Ctrl+← / → | Rotire | Ctrl+↑ / ↓ | Modificare mărime |
+| Ctrl+Shift+V | Lipire în poziția originală | O | Schițe afișate/ascunse |
+| F1 | Ajutor | | |
 
 ## Pentru dezvoltatori
 

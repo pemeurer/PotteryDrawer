@@ -29,12 +29,23 @@ PotteryDrawer gibt es in zwei Fassungen mit denselben Funktionen und demselben P
 **Zeichnen und Nachzeichnen**
 - Gescannte Bleistift-Vorzeichnungen importieren (PNG, JPG, TIFF). Die Scan-Auflösung wird aus der Datei gelesen; die Zeichnung erscheint in Originalgröße (1:1) und wird im Tafelmaßstab dargestellt (Standard M. 1:3).
 - Zeichenstift wie in Illustrator oder Photoshop: Klick = Ecke, Ziehen = Kurve, Klick auf den Startpunkt schließt. Dazu Freihand, Linie, Rechteck und Ellipse.
-- Bestehende Linien jederzeit bearbeiten: fortsetzen oder verbinden, Ankerpunkte hinzufügen oder löschen, Segmente durch Ziehen biegen, Punkte per Rahmen wählen, Linien auftrennen, Richtung umkehren.
+- Bestehende Linien jederzeit bearbeiten: fortsetzen oder verbinden, Ankerpunkte hinzufügen oder löschen, Segmente durch Ziehen biegen (nur das gezogene Segment ändert sich), Punkte per Rahmen wählen, Linien auftrennen, Richtung umkehren. Bézier-Griffe wie in Illustrator oder GIMP: Ein gewählter Ankerpunkt zeigt seine eigenen Griffe und die zugewandten Griffe der Nachbarpunkte.
+- Einrasten beim Bearbeiten: Gezogene Ankerpunkte, neue Stiftpunkte sowie Anfang und Ende neuer Linien rasten an Linienenden, Ankerpunkten, Schnittpunkten und Linien ein.
+- *Messen* (Lineal, Taste M): Ziehen = Abstand, Klick auf eine Linie = ihre Länge bzw. ihr Umfang. Angezeigt in Originalgröße (nach dem Maßstab des Fundes) und auf der Tafel; rastet an Ankerpunkten, Schnittpunkten und Linien ein.
+- *Radieren/Schneiden* (Taste X): Rahmen über Linien ziehen = den Teil darin entfernen (genau, auch bei Kurven); Klick auf eine Linie = dort teilen (Schere); Alt+Klick = Segment entfernen.
+- *Transformieren:* Mehrfachauswahl mit Strg/⌘- und Umschalt-Klick. Auswahlrahmen mit Eckgriffen (Größe bzw. Maßstab) und Drehgriff (Umschalt = 15°-Schritte) für ein oder mehrere Objekte. Feld „Transformieren“ mit 3×3-Bezugspunkt, X/Y, B/H (proportional, ändert den Maßstab), Winkel und Knöpfen (drehen ±90°/±15°, horizontal/vertikal spiegeln, ±10 %). Tastatur: Strg+←/→ drehen, Strg+↑/↓ Größe.
+- Bild oder Vorzeichnung *ersetzen:* Eine überarbeitete Fassung kommt an dieselbe Stelle (Mitte, Drehung und Ebene bleiben erhalten). *An Originalposition einfügen* (Strg+Umschalt+V), auch auf einer anderen Tafel.
 - Liniendicke (Standard 0,5 pt), Farbe, gestrichelte/gepunktete Linien, Füllen geschlossener Flächen – auch von Flächen, die mehrere Linien umschließen.
 - Rückgängig mit der Rücktaste oder Strg+Z, Wiederholen mit Strg+Y.
 
 **Gefäße und Maßstab**
 - *Gefäß ergänzen:* Aus gezeichnetem Profil und Randdurchmesser entstehen Mittelachse, Randlinie und gespiegelte Außenkontur. Unsichere Durchmesser werden mit unterbrochener Randlinie dargestellt. Ein Durchmesser im Dateinamen (z. B. `…_dm26_…`) wird automatisch übernommen.
+- Die Gegenseite folgt Änderungen am Profil automatisch („Gegenseite automatisch spiegeln“, abschaltbar, z. B. für Böden). Teile des Profils jenseits der Achse (etwa ein Boden) werden ausgeblendet.
+- Durchmesser direkt in der Zeichnung ziehen (orange Raute am Ende der Randlinie); der Wert rechts wird mitgeführt.
+- *Innenseite erzeugen …:* Parallelkurve im Abstand der Wandstärke.
+- *Gehört zum Gefäßprofil:* Außenkontur und Spiegelung entstehen aus allen so markierten Linien; Lücken werden gestrichelt ergänzt (außen, innen und auf der Gegenseite).
+- *Zu einem Gefäß verbinden:* Eine Randscherbe und eine später gefundene Bodenscherbe (zwei Funde) werden an der gemeinsamen Achse ausgerichtet und zusammengeführt. Eine Vorzeichnung lässt sich in einen bestehenden Fund importieren; ihre Mitte rastet an der Gefäßachse ein.
+- Wer außerhalb des gewählten Fundes zu zeichnen beginnt, beginnt einen neuen Fund. *Als eigenen Fund herauslösen* trennt Teile ab.
 - Jeder Fund hat einen eigenen Maßstab. Eckgriff ziehen = Maßstab ändern; Beschriftung (z. B. „(M. 2:3)“) und Tafelunterschrift passen sich an.
 - *Maßstabsangabe korrigieren:* Fällt später ein Scan- oder Vergrößerungsfehler auf, lässt sich die Angabe ändern, ohne die Größe der Zeichnung auf dem Blatt zu verändern.
 - Fotos lassen sich über zwei Punkte mit bekanntem Abstand kalibrieren.
@@ -44,9 +55,16 @@ PotteryDrawer gibt es in zwei Fassungen mit denselben Funktionen und demselben P
 - DIN-A4-Tafeln mit Rahmen, waagrechten und senkrechten Sektortrennlinien, Sektorüberschriften und automatischer Bildunterschrift.
 - Haben Sektoren verschiedene Maßstäbe, bekommt jeder eine eigene Maßstabszeile, und die gemeinsame Unterschrift nennt keinen Maßstab.
 - Einrasten an Sektormitten, an der Gefäßachse (Trennlinie Innen/Außen) und an der Randhöhe benachbarter Zeichnungen – abschaltbar (Taste S, Alt beim Ziehen = frei).
+- Grenzwarnungen: Kreuzt eine Linie, ein Bild oder ein Text den Rahmen oder eine Sektortrennlinie, erscheint links in der Statusleiste ein kleiner Warnknopf; ein Klick hebt die Linie hervor. Erlaubt bleibt es trotzdem.
+- Position von „Tafel N“ je Tafel: automatisch (gerade links/ungerade rechts oder gerade rechts/ungerade links, projektweit gültig für Tafeln ohne eigene Einstellung), links oder rechts.
 - Ebenen-Reiter: Zeichnungen und ihre Teile umsortieren, Deckkraft ändern, ausblenden.
 - Stilvorlagen nach realen Publikationen: *Standard*, *Archäologie im Rheinland*, *Bonner Jahrbücher*, *Kölner Jahrbuch* – jede Einstellung einzeln anpassbar, Schriftarten wählbar.
 - Export als SVG (Vektor), PNG oder JPG mit 150–1200 dpi; Vorzeichnungen werden nicht mitexportiert.
+
+**Austausch mit CAD (DXF)**
+- DXF-Import für Zeichnungen aus AutoCAD, QGIS, Illustrator u. a.: Linien, Polylinien, Bögen, Kreise, Ellipsen, Splines, Texte und Blöcke.
+- DXF-Export: ausgewählte Funde in Originalgröße oder die ganze Tafel im Papiermaß; Ebenen für Rahmen, Funde und Beschriftung; gestrichelte Linien bleiben erhalten, Kurven werden als Splines geschrieben. Bilder sind im DXF nicht enthalten.
+- DWG ist ein geschlossenes Autodesk-Format: Eine DWG-Datei wird erkannt, mit dem Hinweis, sie in AutoCAD als DXF zu speichern (oder mit dem kostenlosen ODA File Converter umzuwandeln).
 
 **Sprachen**
 - Oberfläche auf Deutsch, Englisch, Französisch, Italienisch, Griechisch, Türkisch, Rumänisch und Spanisch – Umschalten über die Flagge oben rechts.
@@ -96,7 +114,10 @@ Projekte werden als `*.potterydrawer.json` gespeichert (Bilder eingebettet). Bei
 | L / R / E | Linie, Rechteck, Ellipse | G / T | Füllen, Text |
 | Rücktaste / Strg+Z | Rückgängig | Strg+Y | Wiederholen |
 | S | Einrasten an/aus | N | Neuen Fund beginnen |
-| O | Vorzeichnungen ein/aus | F1 | Hilfe |
+| M | Messen | X | Radieren/Schneiden |
+| Strg+← / → | Drehen | Strg+↑ / ↓ | Größe ändern |
+| Strg+Umschalt+V | An Originalposition einfügen | O | Vorzeichnungen ein/aus |
+| F1 | Hilfe | | |
 
 ## Für Entwickler
 

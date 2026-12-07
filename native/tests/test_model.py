@@ -416,7 +416,7 @@ def test_project():
 JS_FUNCS = ['num', 'de', 'parseScale', 'fmtScale', 'isc', 'imgCorners', 'childBBox', 'isVorlage', 'itemBBoxLocal', 'itemBBox',
             'labelText', 'labelPos', 'captionText', 'layout', 'anchorY', 'setSectorHeight', 'swapSectors', 'newPath', 'buildVessel',
             'setItemScale', 'scalePhrase', 'si', 'refScale', 'anchorX', 'cols', 'setSplitX', 'restateScale', 'layerName', 'moveIn',
-            'showsRadius']
+            'showsRadius', 'vesselParts', 'vesselSig', 'vesselProfile', 'vesselCore', 'childById']
 
 
 def extract_js(src, name):
