@@ -29,7 +29,7 @@ PotteryDrawer existe en deux versions, avec les mêmes fonctions et le même for
 **Dessiner et décalquer**
 - Importer des esquisses au crayon numérisées (PNG, JPG, TIFF). La résolution de numérisation est lue dans le fichier ; le dessin apparaît en grandeur réelle (1:1) et s'affiche à l'échelle de la planche (par défaut éch. 1:3).
 - Plume comme dans Illustrator ou Photoshop : clic = angle, glisser = courbe, un clic sur le point de départ ferme la ligne. S'y ajoutent les outils main levée, ligne, rectangle et ellipse.
-- Modifier à tout moment les lignes existantes : les prolonger ou les relier, ajouter ou supprimer des points d'ancrage, courber un segment en le faisant glisser (seul le segment déplacé est modifié), sélectionner des points avec un cadre, scinder une ligne, inverser son sens. Poignées de Bézier comme dans Illustrator ou GIMP : un point d'ancrage sélectionné affiche ses propres poignées ainsi que les poignées des points voisins tournées vers lui.
+- Modifier à tout moment les lignes existantes : les prolonger ou les relier, ajouter ou supprimer des points d'ancrage, courber un segment en le faisant glisser (seul le segment déplacé est modifié), sélectionner des points avec un cadre, scinder une ligne, inverser son sens. Poignées de Bézier comme dans Illustrator ou GIMP : un point d'ancrage sélectionné affiche ses propres poignées ainsi que les poignées des points voisins tournées vers lui. Deux outils de la barre ajoutent ou suppriment des points d'un clic sur n'importe quelle ligne : *Ajouter un point* (I) et *Supprimer un point* (U ; les deux points voisins sont alors reliés directement).
 - Magnétisme pendant la modification : les points d'ancrage déplacés, les nouveaux points de la plume ainsi que le début et la fin des nouvelles lignes s'accrochent aux extrémités de lignes, aux points d'ancrage, aux intersections et aux lignes.
 - *Mesurer* (règle, touche M) : glisser = distance, clic sur une ligne = sa longueur ou son périmètre. Valeurs affichées en grandeur réelle (d'après l'échelle de l'objet) et sur la planche ; magnétisme sur les points d'ancrage, les intersections et les lignes.
 - *Gomme/ciseaux* (touche X) : tracer un cadre sur des lignes = supprimer la partie qu'il contient (avec précision, y compris sur les courbes) ; clic sur une ligne = la couper à cet endroit (ciseaux) ; Alt+clic = supprimer un segment.
@@ -116,6 +116,7 @@ Les projets sont enregistrés au format `*.potterydrawer.json` (images incorpor�
 | S | Activer/désactiver le magnétisme | N | Commencer un nouvel objet |
 | M | Mesurer | X | Gomme/ciseaux |
 | W, D | Déplacer, faire pivoter | K | Mettre à l'échelle (agrandir/réduire) |
+| I | Ajouter un point sur une ligne | U | Supprimer un point |
 | Ctrl+← / → | Pivoter | Ctrl+↑ / ↓ | Modifier la taille |
 | Ctrl+Maj+V | Coller sur place | O | Afficher/masquer les esquisses |
 | F1 | Aide | | |

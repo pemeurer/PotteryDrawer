@@ -29,7 +29,7 @@ PotteryDrawer existe en dos versiones con las mismas funciones y el mismo format
 **Dibujar y calcar**
 - Importación de bocetos a lápiz escaneados (PNG, JPG, TIFF). La resolución del escaneo se lee del archivo; el dibujo aparece a tamaño real (1:1) y se muestra a la escala de la lámina (por defecto esc. 1:3).
 - Pluma como en Illustrator o Photoshop: clic = esquina, arrastrar = curva, clic en el punto inicial = cerrar. Además, mano alzada, línea, rectángulo y elipse.
-- Edición de líneas existentes en cualquier momento: continuarlas o unirlas, añadir o eliminar puntos de anclaje, curvar segmentos arrastrándolos (solo cambia el segmento arrastrado), seleccionar puntos con un marco, dividir líneas, invertir su dirección. Manejadores Bézier como en Illustrator o GIMP: un punto de anclaje seleccionado muestra sus propios manejadores y los manejadores contiguos de los puntos vecinos.
+- Edición de líneas existentes en cualquier momento: continuarlas o unirlas, añadir o eliminar puntos de anclaje, curvar segmentos arrastrándolos (solo cambia el segmento arrastrado), seleccionar puntos con un marco, dividir líneas, invertir su dirección. Manejadores Bézier como en Illustrator o GIMP: un punto de anclaje seleccionado muestra sus propios manejadores y los manejadores contiguos de los puntos vecinos. Dos herramientas de la barra añaden o eliminan puntos con un clic en cualquier línea: *Añadir punto* (I) y *Eliminar punto* (U; los dos puntos vecinos se unen entonces directamente).
 - Ajuste durante la edición: los puntos de anclaje arrastrados, los nuevos puntos de la pluma y el inicio y el final de las líneas nuevas se ajustan a extremos de línea, puntos de anclaje, intersecciones y líneas.
 - *Medir* (regla, tecla M): arrastrar = distancia; clic en una línea = su longitud o su perímetro. Se indica a tamaño real (según la escala de la pieza) y en la lámina; se ajusta a puntos de anclaje, intersecciones y líneas.
 - *Borrar/cortar* (tecla X): arrastrar un recuadro sobre líneas = eliminar la parte interior (con precisión, también en curvas); clic en una línea = dividirla en ese punto (tijeras); Alt+clic = eliminar el tramo.
@@ -116,6 +116,7 @@ Los proyectos se guardan como `*.potterydrawer.json` (con las imágenes incrusta
 | S | Activar/desactivar ajuste | N | Empezar una pieza nueva |
 | M | Medir | X | Borrar/cortar |
 | W, D | Mover, girar | K | Escalar (ampliar/reducir) |
+| I | Añadir punto en una línea | U | Eliminar punto |
 | Ctrl+← / → | Girar | Ctrl+↑ / ↓ | Cambiar el tamaño |
 | Ctrl+Mayús+V | Pegar en el mismo sitio | O | Mostrar/ocultar bocetos |
 | F1 | Ayuda | | |

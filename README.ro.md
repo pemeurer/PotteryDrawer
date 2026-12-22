@@ -29,7 +29,7 @@ PotteryDrawer există în două versiuni, cu aceleași funcții și același for
 **Desenare și trasare**
 - Importul schițelor în creion scanate (PNG, JPG, TIFF). Rezoluția de scanare este citită din fișier; desenul apare la mărimea reală (1:1) și este afișat la scara planșei (implicit sc. 1:3).
 - Stilou ca în Illustrator sau Photoshop: clic = colț, tragere = curbă, clic pe punctul de start = închidere. În plus: desen liber, linie, dreptunghi și elipsă.
-- Liniile existente pot fi editate oricând: continuare sau unire, adăugarea ori ștergerea punctelor de ancorare, curbarea segmentelor prin tragere (se modifică doar segmentul tras), selectarea punctelor cu un chenar, împărțirea liniilor, inversarea direcției. Mânere Bézier ca în Illustrator sau GIMP: un punct de ancorare selectat își arată propriile mânere și mânerele punctelor vecine orientate spre el.
+- Liniile existente pot fi editate oricând: continuare sau unire, adăugarea ori ștergerea punctelor de ancorare, curbarea segmentelor prin tragere (se modifică doar segmentul tras), selectarea punctelor cu un chenar, împărțirea liniilor, inversarea direcției. Mânere Bézier ca în Illustrator sau GIMP: un punct de ancorare selectat își arată propriile mânere și mânerele punctelor vecine orientate spre el. Două unelte din bară adaugă sau șterg puncte cu un clic pe orice linie: *Adaugă punct* (I) și *Șterge punct* (U; cele două puncte vecine sunt apoi unite direct).
 - Fixare la editare: punctele de ancorare trase, punctele noi ale stiloului, precum și începutul și sfârșitul liniilor noi se fixează pe capete de linii, puncte de ancorare, intersecții și linii.
 - *Măsurare* (riglă, tasta M): tragere = distanță, clic pe o linie = lungimea, respectiv perimetrul ei. Afișare în mărime reală (după scara piesei) și pe planșă; fixare pe puncte de ancorare, intersecții și linii.
 - *Radieră/foarfecă* (tasta X): trageți un cadru peste linii = elimină partea din interior (exact, inclusiv la curbe); clic pe o linie = o desparte acolo (foarfecă); Alt+clic = elimină segmentul.
@@ -116,6 +116,7 @@ Proiectele sunt salvate ca `*.potterydrawer.json` (cu imaginile încorporate). A
 | S | Fixare pornită/oprită | N | Începe o piesă nouă |
 | M | Măsurare | X | Radieră/foarfecă |
 | W, D | Mută, rotește | K | Scalează (mărește/micșorează) |
+| I | Adaugă punct pe o linie | U | Șterge punct |
 | Ctrl+← / → | Rotire | Ctrl+↑ / ↓ | Modificare mărime |
 | Ctrl+Shift+V | Lipire în poziția originală | O | Schițe afișate/ascunse |
 | F1 | Ajutor | | |

@@ -48,6 +48,8 @@ _SAFE_ID = re.compile(r'[A-Za-z0-9_-]{1,64}')
 ICONS = {
     'select': '<path d="M5 3l11 9-5 1 3 6-2 1-3-6-4 3z" fill="#26231f" stroke="none"/>',
     'direct': '<path d="M5 3l11 9-5 1 3 6-2 1-3-6-4 3z"/>',
+    'addpt': '<path d="M2.5 20.5C5 14 11 12 21.5 14"/><circle cx="9" cy="14.8" r="2.7" fill="#26231f" stroke="none"/><path d="M17 2.5v7M13.5 6h7"/>',
+    'delpt': '<path d="M2.5 20.5C5 14 11 12 21.5 14"/><circle cx="9" cy="14.8" r="2.7" fill="#26231f" stroke="none"/><path d="M13.5 6h7"/>',
     'move': '<path d="M12 3v18M3 12h18M9.5 5.5L12 3l2.5 2.5M9.5 18.5L12 21l2.5-2.5M5.5 9.5L3 12l2.5 2.5M18.5 9.5L21 12l-2.5 2.5"/>',
     'rotate': '<path d="M19.5 12a7.5 7.5 0 1 1-2.5-5.6"/><path d="M17.5 2.5v4.3h-4.3"/><circle cx="12" cy="12" r="1.2" fill="#26231f"/>',
     'scale': '<rect x="3.5" y="12.5" width="8" height="8"/><path d="M3.5 9V3.5h17v17H15M12.5 11.5l5-5M13.5 6.5h4v4"/>',
@@ -119,6 +121,12 @@ def _key(s: str) -> str:
     return QKeySequence(s).toString(QKeySequence.SequenceFormat.NativeText)
 
 
+class ToolButton(QToolButton):
+    """Knopf der Werkzeugleiste: 34 px hoch, auf niedrigen Bildschirmen schmaler (bis 24 px)."""
+    def sizeHint(self) -> QSize:
+        return QSize(36, 34)
+
+
 def help_html() -> str:
     """Kurzanleitung und Tastenkürzel in der Sprache der Oberfläche (Texte wie im Hilfe-Dialog der Browser-Fassung)."""
     items = [
@@ -148,6 +156,7 @@ def help_html() -> str:
         (k(t('Strg+←/→')), t('Auswahl drehen (15°, ⇧ = 1°)'), k(t('Strg+↑/↓')), t('Auswahl vergrößern/verkleinern (10 %, ⇧ = 1 %)')),
         (k('M'), t('Messen (Länge, Abstand)'), k('X'), t('Radieren/Schneiden')),
         (k('W') + ' ' + k('D'), t('Verschieben, Drehen'), k('K'), t('Skalieren (vergrößern/verkleinern)')),
+        (k('I'), t('Punkt auf Linie hinzufügen'), k('U'), t('Punkt löschen (Nachbarn verbinden)')),
         (k('S'), t('Einrasten an/aus (Alt beim Ziehen = frei)'), k('F1'), t('Kurzanleitung & Tastenkürzel')),
         (k('N'), t('Neuer Fund beginnen'), k('O'), t('Vorzeichnungen ein/aus')),
         (_esc(t('Doppelklick')), t('Direktauswahl: Punkt einfügen / Ecke↔Kurve'), k('⇧'), t('45°-Raster, proportional')),
@@ -887,10 +896,11 @@ class MainWindow(QMainWindow):
             if tool is None:
                 tl.addSpacing(6)
                 continue
-            b = QToolButton()
+            b = ToolButton()
             b.setIcon(tool_icon(tool))
             b.setIconSize(QSize(20, 20))
-            b.setFixedSize(36, 34)
+            b.setMinimumSize(36, 24)
+            b.setMaximumSize(36, 34)
             b.setCheckable(True)
             self._tr(lambda b=b, tool=tool: b.setToolTip(t(M.TOOL_TITLES[tool])))
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)

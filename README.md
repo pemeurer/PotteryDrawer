@@ -29,7 +29,7 @@ PotteryDrawer comes in two versions with the same features and the same project 
 **Drawing and tracing**
 - Import scanned pencil drawings (PNG, JPG, TIFF). The scan resolution is read from the file, so the drawing appears at its true size (1:1) and is shown at the plate scale (default 1:3).
 - Pen tool like in Illustrator or Photoshop: click for corners, drag for curves, close on the start point. Freehand, line, rectangle and ellipse tools.
-- Edit existing lines at any time: continue or join lines, add or delete anchor points, bend a segment by dragging it (only that segment changes), select points with a marquee, split a line, reverse its direction. Bezier handles like in Illustrator or GIMP: a selected anchor point shows its own handles and the facing handles of its neighbours.
+- Edit existing lines at any time: continue or join lines, add or delete anchor points, bend a segment by dragging it (only that segment changes), select points with a marquee, split a line, reverse its direction. Bezier handles like in Illustrator or GIMP: a selected anchor point shows its own handles and the facing handles of its neighbours. Two tools in the toolbar set or remove points with one click on any line: *Add point* (I) and *Delete point* (U, the two neighbouring points are then connected directly).
 - Snapping while editing: dragged anchor points, new pen points and the start and end of new lines snap to line ends, anchor points, intersections and lines.
 - *Measure* (ruler, key M): drag for a distance, click a line for its length or perimeter. Shown at actual size (using the scale of the find) and on the plate; snaps to anchor points, intersections and lines.
 - *Erase/cut* (key X): drag a frame over lines to remove the part inside (exact, also on curves); click a line to split it there (scissors); Alt+click removes a segment.
@@ -116,6 +116,7 @@ Projects are saved as `*.potterydrawer.json` (images embedded). Both versions re
 | S | Snapping on/off | N | Start a new find |
 | M | Measure | X | Erase/cut |
 | W, D | Move, rotate | K | Scale (enlarge/reduce) |
+| I | Add point on a line | U | Delete point |
 | Ctrl+← / → | Rotate | Ctrl+↑ / ↓ | Change size |
 | Ctrl+Shift+V | Paste in place | O | Show/hide pencil drafts |
 | F1 | Help | | |

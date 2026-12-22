@@ -29,7 +29,7 @@ PotteryDrawer è disponibile in due versioni, con le stesse funzioni e lo stesso
 **Disegno e ricalco**
 - Importazione di bozze a matita scansionate (PNG, JPG, TIFF). La risoluzione della scansione viene letta dal file; il disegno compare in grandezza reale (1:1) ed è mostrato nella scala della tavola (predefinita 1:3).
 - Penna come in Illustrator o Photoshop: clic = angolo, trascina = curva, clic sul punto iniziale = chiudi. Inoltre mano libera, linea, rettangolo ed ellisse.
-- Le linee esistenti si possono modificare in qualsiasi momento: continuarle o unirle, aggiungere o eliminare punti di ancoraggio, curvare i segmenti trascinandoli (cambia solo il segmento trascinato), selezionare punti con un riquadro, dividere le linee, invertirne la direzione. Maniglie di Bézier come in Illustrator o GIMP: un punto di ancoraggio selezionato mostra le proprie maniglie e quelle dei punti vicini rivolte verso di esso.
+- Le linee esistenti si possono modificare in qualsiasi momento: continuarle o unirle, aggiungere o eliminare punti di ancoraggio, curvare i segmenti trascinandoli (cambia solo il segmento trascinato), selezionare punti con un riquadro, dividere le linee, invertirne la direzione. Maniglie di Bézier come in Illustrator o GIMP: un punto di ancoraggio selezionato mostra le proprie maniglie e quelle dei punti vicini rivolte verso di esso. Due strumenti nella barra aggiungono o eliminano punti con un clic su qualsiasi linea: *Aggiungi punto* (I) ed *Elimina punto* (U; i due punti vicini vengono poi collegati direttamente).
 - Aggancio durante la modifica: i punti di ancoraggio trascinati, i nuovi punti della penna e l'inizio e la fine delle nuove linee si agganciano a estremità di linee, punti di ancoraggio, intersezioni e linee.
 - *Misura* (righello, tasto M): trascina = distanza, clic su una linea = la sua lunghezza o il suo perimetro. Il valore è indicato in grandezza reale (secondo la scala del reperto) e sulla tavola; aggancio a punti di ancoraggio, intersezioni e linee.
 - *Gomma/forbici* (tasto X): trascinando un riquadro sulle linee si rimuove la parte al suo interno (con precisione, anche sulle curve); clic su una linea = dividerla in quel punto (forbici); Alt+clic = rimuovi il segmento.
@@ -116,6 +116,7 @@ I progetti vengono salvati come `*.potterydrawer.json` (con le immagini incorpor
 | S | Aggancio on/off | N | Inizia un nuovo reperto |
 | M | Misura | X | Gomma/forbici |
 | W, D | Sposta, ruota | K | Scala (ingrandisci/riduci) |
+| I | Aggiungi un punto su una linea | U | Elimina punto |
 | Ctrl+← / → | Ruota | Ctrl+↑ / ↓ | Cambia dimensione |
 | Ctrl+Maiusc+V | Incolla nella posizione originale | O | Mostra/nascondi bozze a matita |
 | F1 | Aiuto | | |

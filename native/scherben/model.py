@@ -65,14 +65,16 @@ WIDTH_CHIPS = [0.25, 0.35, 0.5, 0.75, 1, 1.5]
 STROKE_SWATCHES = [INK, '#000000', '#6e6e6e', '#c0392b']
 FILL_SWATCHES = ['none', INK, '#8c8c8c', '#d0d0d0', '#ffffff']
 DASHES = [('solid', N_('durchgezogen')), ('dashed', N_('gestrichelt (ergänzt)')), ('dotted', N_('gepunktet'))]   # Anzeige mit t()
-TOOLS = ['select', 'direct', 'move', 'rotate', 'scale', 'pen', 'free', 'line', 'rect', 'ellipse', 'fill', 'text', 'measure', 'erase', 'hand']
+TOOLS = ['select', 'direct', 'addpt', 'delpt', 'move', 'rotate', 'scale', 'pen', 'free', 'line', 'rect', 'ellipse', 'fill', 'text', 'measure', 'erase', 'hand']
 XF_TOOLS = ('move', 'rotate', 'scale')         # Verschieben, Drehen, Skalieren (XF im JS)
-TOOLBAR = ['select', 'direct', None, 'move', 'rotate', 'scale', None, 'pen', 'free', 'line', 'rect', 'ellipse', None, 'fill', 'text', 'measure', 'erase', None, 'hand']
+PT_TOOLS = ('addpt', 'delpt')                  # Punkt hinzufügen/löschen
+TOOLBAR = ['select', 'direct', 'addpt', 'delpt', None, 'move', 'rotate', 'scale', None, 'pen', 'free', 'line', 'rect', 'ellipse', None, 'fill', 'text', 'measure', 'erase', None, 'hand']
 KEYTOOLS = {'v': 'select', 'a': 'direct', 'p': 'pen', 'b': 'free', 'l': 'line', 'r': 'rect', 'e': 'ellipse', 'g': 'fill', 't': 'text', 'h': 'hand',
-            'm': 'measure', 'x': 'erase', 'w': 'move', 'd': 'rotate', 'k': 'scale'}
+            'm': 'measure', 'x': 'erase', 'w': 'move', 'd': 'rotate', 'k': 'scale', 'i': 'addpt', 'u': 'delpt'}
 # Deutsche Quelltexte; angezeigt werden sie mit I18N.t() in der Sprache der Oberfläche
 TOOL_TITLES = {
     'select': N_('Auswahl (V)'), 'direct': N_('Direktauswahl – Punkte bearbeiten (A)'), 'pen': N_('Zeichenstift – Linien nachfahren (P)'),
+    'addpt': N_('Punkt hinzufügen – Zwischenpunkt auf einer Linie setzen (I)'), 'delpt': N_('Punkt löschen – Nachbarpunkte direkt verbinden (U)'),
     'move': N_('Verschieben (W)'), 'rotate': N_('Drehen (D)'), 'scale': N_('Skalieren – vergrößern/verkleinern (K)'),
     'free': N_('Freihand (B)'), 'line': N_('Linie (L)'), 'rect': N_('Rechteck (R)'), 'ellipse': N_('Ellipse / Kreis (E)'),
     'fill': N_('Fläche füllen (G)'), 'text': N_('Text (T)'), 'measure': N_('Messen – Länge von Linien und Abständen (M)'),
@@ -85,6 +87,8 @@ HINTS = {
     'move': N_('Verschieben: Objekt ziehen – oder irgendwo ziehen, um die Auswahl zu verschieben (Alt = ohne Einrasten) · ⇧/Strg+Klick = Auswahl ergänzen'),
     'rotate': N_('Drehen: irgendwo ziehen dreht die Auswahl um den Bezugspunkt (⇧ = 15°-Schritte) · Klick = anderes Objekt wählen'),
     'scale': N_('Skalieren: vom Bezugspunkt weg ziehen = vergrößern, darauf zu = verkleinern · Ecke ziehen = Gegenecke bleibt stehen · Klick = anderes Objekt wählen'),
+    'addpt': N_('Punkt hinzufügen: auf eine Linie klicken = neuer Zwischenpunkt, gleich weiterziehen = verschieben (Alt = ohne Einrasten)'),
+    'delpt': N_('Punkt löschen: auf einen Punkt klicken – die beiden Nachbarpunkte werden direkt verbunden'),
     'erase': N_('Radieren: Rahmen über Linien ziehen = Teil darin entfernen · Klick auf eine Linie = dort teilen (Schere) · Alt+Klick = Segment entfernen'),
     'measure': N_('Messen: Linie anklicken = ihre Länge · Ziehen = Abstand · rastet an Punkten, Schnittpunkten und Linien ein (Alt = frei, ⇧ = 45°)'),
     'pen': N_('Zeichenstift: Klick = Ecke · Ziehen = Kurve · ⌫ = letzter Punkt · Enter/Doppelklick = fertig · Startpunkt = schließen · Linienende = fortsetzen/verbinden · auf Linie = Punkt +, auf Punkt = Punkt −'),
@@ -2569,6 +2573,103 @@ def join_paths(it: dict, path: dict, hv: dict) -> None:
         oit['ch'].remove(other)
 
 
+PT_HINT = {'add': N_('Klick: Ankerpunkt hinzufügen'), 'remove': N_('Klick: Ankerpunkt löschen'),
+           'anchor': N_('Hier ist schon ein Punkt – ziehen verschiebt ihn'),
+           'line': N_('Auf einen Punkt der Linie klicken, um ihn zu löschen')}
+LINE_GONE_MSG = N_('Linie entfernt – es blieb nur ein Punkt übrig.')
+
+
+def remove_anchor(c: dict, i: int) -> None:
+    """Ankerpunkt i entfernen und die beiden Nachbarn direkt verbinden (removeAnchor). Bei einem glatten Punkt werden die
+    zugewandten Griffe der Nachbarn verlängert (Umkehrung von G.insert_point), damit die Kurve ihre Form möglichst behält."""
+    pts = c['pts']
+    n, a, closed = len(pts), pts[i], c.get('closed')
+    A = pts[(i - 1) % n] if closed or i > 0 else None
+    B = pts[(i + 1) % n] if closed or i < n - 1 else None
+    if A is not None and B is not None and A is not B and is_smooth(a):
+        li, lo = math.hypot(a['ix'], a['iy']), math.hypot(a['ox'], a['oy'])
+        t = max(0.1, min(0.9, li / (li + lo)))
+        A['ox'] = (A.get('ox') or 0) / t
+        A['oy'] = (A.get('oy') or 0) / t
+        B['ix'] = (B.get('ix') or 0) / (1 - t)
+        B['iy'] = (B.get('iy') or 0) / (1 - t)
+    pts.pop(i)
+    if closed and len(pts) == 2 and not any(q.get(k) for q in pts for k in ('ix', 'iy', 'ox', 'oy')):
+        c['closed'] = False                     # keine Fläche mehr
+
+
+def pt_hit(state: AppState, p: dict, px: float, delete: bool) -> dict | None:
+    """Werkzeuge „Punkt hinzufügen/löschen“: Was liegt unter dem Zeiger (ptHit)? Die gewählte Linie hat Vorrang, dann die
+    oberste. kind: add (neuer Punkt in seg bei t), anchor (vorhandener Punkt i), remove (Punkt i löschen), line (Linie ohne
+    Punkt), gen (automatische Gegenseite; ch = Profil)."""
+    sc = state.sel_child()
+    lst, gens = [], []
+
+    def put(it, c):
+        if not editable_path(c) or len(c['pts']) < 2:
+            return
+        s = isc(it)
+        l = to_local(it, p)
+        tol = 7 * px / s + (c.get('width') or 0.5) * PT / s / 2
+        xs, ys = [], []
+        for q in c['pts']:                      # Hülle aus Punkten und Griffen: schneller Ausschluss
+            x, y = q['x'], q['y']
+            xs += (x, x + (q.get('ix') or 0), x + (q.get('ox') or 0))
+            ys += (y, y + (q.get('iy') or 0), y + (q.get('oy') or 0))
+        if l['x'] < min(xs) - tol or l['x'] > max(xs) + tol or l['y'] < min(ys) - tol or l['y'] > max(ys) + tol:
+            return
+        live = (c.get('gen') and it.get('vprof') == c['gen'] and it.get('mirrorLive') is not False
+                and child_by_id(it, c['gen']))
+        (gens if live else lst).append((it, c, l))
+
+    if sc and sc['ch'].get('t') == 'path' and not sc['item'].get('hidden'):
+        put(sc['item'], sc['ch'])
+    for o in reversed(state.page()['objs']):
+        if o.get('type') == 'item' and not o.get('hidden'):
+            for c in reversed(o['ch']):
+                if not sc or c is not sc['ch']:
+                    put(o, c)
+
+    def anchor(h, tol):                         # nächster Ankerpunkt in Reichweite oder -1
+        bi, bd = -1, tol * px / isc(h[0])
+        for i, q in enumerate(h[1]['pts']):
+            d = math.hypot(q['x'] - h[2]['x'], q['y'] - h[2]['y'])
+            if d <= bd:
+                bi, bd = i, d
+        return bi
+
+    def line(h):
+        nr, s = G.nearest(h[1], h[2]), isc(h[0])
+        return nr if nr['seg'] >= 0 and nr['dist'] <= 6 * px / s + (h[1].get('width') or 0.5) * PT / s / 2 else None
+
+    if delete:
+        for h in lst:
+            ai = anchor(h, 7)
+            if ai >= 0:
+                return {'kind': 'remove', 'item': h[0], 'ch': h[1], 'i': ai}
+    for h in lst:
+        nr = line(h)
+        if not nr:
+            continue
+        best = {'kind': 'line', 'item': h[0], 'ch': h[1]}
+        if delete:
+            return best
+        i, pts = anchor(h, 6), h[1]['pts']
+        if i < 0:
+            for j in (nr['seg'], (nr['seg'] + 1) % len(pts)):
+                if math.hypot(pts[j]['x'] - nr['x'], pts[j]['y'] - nr['y']) < px / isc(h[0]):
+                    i = j
+        if i >= 0:
+            best.update(kind='anchor', i=i)
+        else:
+            best.update(kind='add', seg=nr['seg'], t=nr['t'], x=nr['x'], y=nr['y'])
+        return best
+    for h in gens:
+        if line(h):
+            return {'kind': 'gen', 'item': h[0], 'ch': child_by_id(h[0], h[1]['gen'])}
+    return None
+
+
 def delete_segment(it: dict, c: dict, seg: int) -> None:
     """Segment entfernen: geschlossene Linie wird dort geöffnet, offene in zwei Linien geteilt (deleteSegment)."""
     if c.get('closed'):
@@ -2774,10 +2875,10 @@ def delete_selection(state: AppState) -> None:
         if 0 <= state.sel['seg'] < len(G.segments(sc['ch'])):
             delete_segment(sc['item'], sc['ch'], state.sel['seg'])
         state.sel['seg'] = None
-    elif sc and state.tool == 'direct' and sc['ch'].get('t') == 'path' and state.sel['anchors']:
+    elif sc and (state.tool == 'direct' or state.tool in PT_TOOLS) and sc['ch'].get('t') == 'path' and state.sel['anchors']:
         for i in sorted(state.sel['anchors'], reverse=True):
             if 0 <= i < len(sc['ch']['pts']):
-                sc['ch']['pts'].pop(i)
+                remove_anchor(sc['ch'], i)
         state.sel['anchors'] = []
     elif sc:
         sc['item']['ch'].remove(sc['ch'])
@@ -2879,6 +2980,12 @@ def set_tool(state: AppState, t: str) -> None:
         state.sel['seg'] = None
         sc = state.sel_child()
         if sc and sc['ch'].get('gen'):
+            state.sel['child'] = None
+    elif t in PT_TOOLS:                         # gewählte Linie bleibt gewählt
+        state.sel['anchors'] = []
+        state.sel['seg'] = None
+        sc = state.sel_child()
+        if sc and sc['ch'].get('t') != 'path':
             state.sel['child'] = None
     elif t not in ('direct', 'select'):
         state.sel['child'] = None

@@ -528,9 +528,9 @@
       if (c.t === 'path') {
         var s = isc(it);
         m += '<g transform="' + geoTransform(it) + '"><path d="' + G.pathD(c) + '" fill="none" stroke="' + SEL + '" stroke-width="' + u / s + '"/></g>';
-        if (S.tool === 'direct') {
+        if (S.tool === 'direct' || PT_TOOLS[S.tool]) {
           var HSd = {};
-          handleSet(c).forEach(function (hh) { HSd[hh.i] = hh; });
+          if (S.tool === 'direct') handleSet(c).forEach(function (hh) { HSd[hh.i] = hh; });
           c.pts.forEach(function (p, i) {
             var P = toPage(it, p), on = S.sel.anchors.indexOf(i) >= 0, hh = HSd[i];
             if (hh) [['ix', 'iy', hh.ix], ['ox', 'oy', hh.ox]].forEach(function (k) {
@@ -582,6 +582,22 @@
       if (hvv) $('stHint').textContent = t(PEN_HINT[hvv.kind]); else if (S.penHinted) updateStatus();
       S.penHinted = !!hvv;
     }
+    if (PT_TOOLS[S.tool] && S.cursor && !S.drag && !S.calib) {          // Linie unter dem Zeiger mit ihren Punkten zeigen
+      var ph = ptHit(S.cursor, S.tool === 'delpt');
+      if (ph && ph.kind !== 'gen') {
+        if (!ch || ch.ch !== ph.ch) {
+          m += '<g transform="' + geoTransform(ph.item) + '"><path d="' + G.pathD(ph.ch) + '" fill="none" stroke="' + SEL + '" stroke-width="' + u / isc(ph.item) + '"/></g>';
+          ph.ch.pts.forEach(function (q) { m += sq(toPage(ph.item, q)); });
+        }
+        var pt0 = ph.kind === 'line' ? null : toPage(ph.item, ph.kind === 'add' ? ph : ph.ch.pts[ph.i]);
+        if (ph.kind === 'add') m += '<circle cx="' + pt0.x + '" cy="' + pt0.y + '" r="' + 3.5 * u + '" fill="' + SEL + '"/>';
+        else if (ph.kind === 'remove') m += '<rect x="' + (pt0.x - 5 * u) + '" y="' + (pt0.y - 5 * u) + '" width="' + 10 * u + '" height="' + 10 * u + '" fill="#e0331f" fill-opacity=".25" stroke="#e0331f" stroke-width="' + 1.5 * u + '"/>';
+        if (PEN_MARK[ph.kind]) m += '<text x="' + (S.cursor.x + 9 * u) + '" y="' + (S.cursor.y + 16 * u) + '" font-size="' + 13 * u + '" font-family="Segoe UI, Arial, sans-serif" font-weight="bold" fill="' + SEL + '">' + PEN_MARK[ph.kind] + '</text>';
+      }
+      var phh = ph && PT_HINT[ph.kind];
+      if (phh) $('stHint').textContent = t(phh); else if (S.penHinted) updateStatus();
+      S.penHinted = !!phh;
+    }
     var MC = '#d9480f';
     if (S.msnap) {
       {
@@ -626,6 +642,8 @@
     move: N_('Verschieben: Objekt ziehen – oder irgendwo ziehen, um die Auswahl zu verschieben (Alt = ohne Einrasten) · ⇧/Strg+Klick = Auswahl ergänzen'),
     rotate: N_('Drehen: irgendwo ziehen dreht die Auswahl um den Bezugspunkt (⇧ = 15°-Schritte) · Klick = anderes Objekt wählen'),
     scale: N_('Skalieren: vom Bezugspunkt weg ziehen = vergrößern, darauf zu = verkleinern · Ecke ziehen = Gegenecke bleibt stehen · Klick = anderes Objekt wählen'),
+    addpt: N_('Punkt hinzufügen: auf eine Linie klicken = neuer Zwischenpunkt, gleich weiterziehen = verschieben (Alt = ohne Einrasten)'),
+    delpt: N_('Punkt löschen: auf einen Punkt klicken – die beiden Nachbarpunkte werden direkt verbunden'),
     erase: N_('Radieren: Rahmen über Linien ziehen = Teil darin entfernen · Klick auf eine Linie = dort teilen (Schere) · Alt+Klick = Segment entfernen'),
     measure: N_('Messen: Linie anklicken = ihre Länge · Ziehen = Abstand · rastet an Punkten, Schnittpunkten und Linien ein (Alt = frei, ⇧ = 45°)'),
     pen: N_('Zeichenstift: Klick = Ecke · Ziehen = Kurve · ⌫ = letzter Punkt · Enter/Doppelklick = fertig · Startpunkt = schließen · Linienende = fortsetzen/verbinden · auf Linie = Punkt +, auf Punkt = Punkt −'),
@@ -1439,6 +1457,56 @@
     path.pts = path.pts.concat(add);
     oit.ch.splice(oit.ch.indexOf(other), 1);
   }
+  /* Ankerpunkt i entfernen und die beiden Nachbarn direkt verbinden. Bei einem glatten Punkt werden die zugewandten Griffe
+     der Nachbarn verlängert (Umkehrung von G.insertPoint), damit die Kurve ihre Form möglichst behält. */
+  function removeAnchor(c, i) {
+    var n = c.pts.length, a = c.pts[i], A = c.closed ? c.pts[(i - 1 + n) % n] : c.pts[i - 1], B = c.closed ? c.pts[(i + 1) % n] : c.pts[i + 1];
+    if (A && B && A !== B && isSmooth(a)) {
+      var li = Math.hypot(a.ix, a.iy), lo = Math.hypot(a.ox, a.oy), t = Math.max(0.1, Math.min(0.9, li / (li + lo)));
+      A.ox /= t; A.oy /= t; B.ix /= 1 - t; B.iy /= 1 - t;
+    }
+    c.pts.splice(i, 1);
+    if (c.closed && c.pts.length === 2 && !c.pts.some(function (q) { return q.ix || q.iy || q.ox || q.oy; })) c.closed = false;          // keine Fläche mehr
+  }
+  /* Werkzeuge „Punkt hinzufügen/löschen“: Was liegt unter dem Zeiger? Die gewählte Linie hat Vorrang, dann die oberste.
+     kind: add (neuer Punkt in seg bei t), anchor (vorhandener Punkt i), remove (Punkt i löschen), line (Linie ohne Punkt), gen (automatische Gegenseite) */
+  function ptHit(p, del) {
+    var sc = selChild(), list = [], gens = [], o = page().objs, n, k, best = null;
+    function live(it, c) { return c.gen && it.vprof === c.gen && it.mirrorLive !== false && childById(it, c.gen); }
+    function put(it, c) {
+      if (!editablePath(c) || c.pts.length < 2) return;
+      var l = toLocal(it, p), tol = 7 * px() / isc(it) + (c.width || 0.5) * PT / isc(it) / 2, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      c.pts.forEach(function (q) {          // Hülle aus Punkten und Griffen: schneller Ausschluss
+        x0 = Math.min(x0, q.x, q.x + q.ix, q.x + q.ox); x1 = Math.max(x1, q.x, q.x + q.ix, q.x + q.ox);
+        y0 = Math.min(y0, q.y, q.y + q.iy, q.y + q.oy); y1 = Math.max(y1, q.y, q.y + q.iy, q.y + q.oy);
+      });
+      if (l.x < x0 - tol || l.x > x1 + tol || l.y < y0 - tol || l.y > y1 + tol) return;
+      (live(it, c) ? gens : list).push({ item: it, ch: c, l: l });
+    }
+    if (sc && sc.ch.t === 'path' && !sc.item.hidden) put(sc.item, sc.ch);
+    for (n = o.length - 1; n >= 0; n--) if (o[n].type === 'item' && !o[n].hidden) for (k = o[n].ch.length - 1; k >= 0; k--) if (!sc || o[n].ch[k] !== sc.ch) put(o[n], o[n].ch[k]);
+    function anchor(h, tol) {          // nächster Ankerpunkt in Reichweite oder -1
+      var bi = -1, bd = tol * px() / isc(h.item);
+      h.ch.pts.forEach(function (q, i) { var d = Math.hypot(q.x - h.l.x, q.y - h.l.y); if (d <= bd) { bd = d; bi = i; } });
+      return bi;
+    }
+    if (del) for (k = 0; k < list.length; k++) { var ai = anchor(list[k], 7); if (ai >= 0) return { kind: 'remove', item: list[k].item, ch: list[k].ch, i: ai }; }
+    function line(h) { var nr = G.nearest(h.ch, h.l), s = isc(h.item); return nr.seg >= 0 && nr.dist <= 6 * px() / s + (h.ch.width || 0.5) * PT / s / 2 ? nr : null; }
+    for (k = 0; k < list.length && !best; k++) {
+      var h = list[k], nr = line(h); if (!nr) continue;
+      best = { kind: 'line', item: h.item, ch: h.ch };
+      if (del) break;
+      var i = anchor(h, 6), m = h.ch.pts.length;
+      if (i < 0) [nr.seg, (nr.seg + 1) % m].forEach(function (j) { if (Math.hypot(h.ch.pts[j].x - nr.x, h.ch.pts[j].y - nr.y) < px() / isc(h.item)) i = j; });
+      if (i >= 0) { best.kind = 'anchor'; best.i = i; }
+      else { best.kind = 'add'; best.seg = nr.seg; best.t = nr.t; best.x = nr.x; best.y = nr.y; }
+    }
+    if (best) return best;
+    for (k = 0; k < gens.length; k++) if (line(gens[k])) return { kind: 'gen', item: gens[k].item, ch: childById(gens[k].item, gens[k].ch.gen) };
+    return null;
+  }
+  var PT_TOOLS = { addpt: 1, delpt: 1 };
+  var PT_HINT = { add: N_('Klick: Ankerpunkt hinzufügen'), remove: N_('Klick: Ankerpunkt löschen'), anchor: N_('Hier ist schon ein Punkt – ziehen verschiebt ihn'), line: N_('Auf einen Punkt der Linie klicken, um ihn zu löschen') };
   function deleteSegment(it, c, seg) {
     var n = c.pts.length;
     if (c.closed) { c.pts = c.pts.slice(seg + 1).concat(c.pts.slice(0, seg + 1)); c.closed = false; return; }
@@ -1680,6 +1748,35 @@
     }
   };
 
+  /* ---------- Punkt hinzufügen / löschen ---------- */
+  function ptPick(hv) {          // Linie zu hv wählen; false: nichts getroffen bzw. automatische Gegenseite (Profil gewählt)
+    if (!hv) { S.sel = { ids: [], child: null, anchors: [] }; lastPanelKey = ''; return false; }
+    S.sel = { ids: [hv.item.id], child: { item: hv.item.id, id: hv.ch.id }, anchors: [] }; lastPanelKey = '';
+    S.style = { stroke: hv.ch.stroke, width: hv.ch.width, fill: hv.ch.fill || 'none', dash: hv.ch.dash || 'solid' };
+    if (hv.kind === 'gen') toast(t('Die Gegenseite folgt dem Profil automatisch – das Profil ist ausgewählt (abschaltbar mit „Gegenseite automatisch spiegeln“).'), 5000);
+    return hv.kind !== 'gen';
+  }
+  tools.addpt = {
+    down: function (p) {
+      var hv = ptHit(p, false); if (!ptPick(hv)) return;
+      var it = hv.item, c = hv.ch, neu = hv.kind === 'add', i = neu ? G.insertPoint(c, hv.seg, hv.t) : hv.i, a = c.pts[i], moved = false;
+      S.sel.anchors = [i];
+      startDrag(function (q, ev) {          // gleich weiterziehen verschiebt den Punkt
+        if (!moved && near(q, p, 3)) return; moved = true;
+        var sn = measureSnap(q, ev, { c: c, i: i }), l = toLocal(it, sn.p); S.msnap = sn.kind ? sn : null;
+        a.x = l.x; a.y = l.y;
+      }, function () { S.msnap = null; if (neu || moved) commit(); });
+    }
+  };
+  tools.delpt = {
+    down: function (p) {
+      var hv = ptHit(p, true); if (!ptPick(hv) || hv.kind !== 'remove') return;
+      removeAnchor(hv.ch, hv.i);
+      if (hv.ch.pts.length < 2) toast(t('Linie entfernt – es blieb nur ein Punkt übrig.'));
+      commit();
+    }
+  };
+
   tools.pen = {
     down: function (p, e) {
       var now = performance.now();
@@ -1687,7 +1784,7 @@
       var hv = penHover(p);
       if (!S.pen && hv) {
         if (hv.kind === 'continue') { continuePath(hv.item, hv.ch, hv.end === 'start'); return; }
-        if (hv.kind === 'remove') { hv.ch.pts.splice(hv.i, 1); S.sel = { ids: [hv.item.id], child: { item: hv.item.id, id: hv.ch.id }, anchors: [] }; return commit(); }
+        if (hv.kind === 'remove') { removeAnchor(hv.ch, hv.i); S.sel = { ids: [hv.item.id], child: { item: hv.item.id, id: hv.ch.id }, anchors: [] }; return commit(); }
         if (hv.kind === 'add') { var ni = G.insertPoint(hv.ch, hv.seg, hv.t); S.sel = { ids: [hv.item.id], child: { item: hv.item.id, id: hv.ch.id }, anchors: [ni] }; return commit(); }
       }
       var it, path;
@@ -1918,7 +2015,7 @@
     if (S.drag) { S.drag.move(p, e); if (S.drag.move && (S.space || e.buttons & 6 || S.tool === 'hand')) renderUI(); else render(); }
     else if (S.tool === 'measure') { var ms0 = measureSnap(p, e); S.msnap = ms0.kind ? ms0 : null; renderUI(); }
     else if (S.tool === 'pen' || S.tool === 'line') { var ps0 = measureSnap(p, e, S.pen ? { c: (function () { var pi0 = objById(S.pen.item); return pi0 && childById(pi0, S.pen.path); })(), i: -1 } : null); S.msnap = ps0.kind && !penHover(p) ? ps0 : null; renderUI(); }
-    else if (S.pen || S.calib) renderUI();
+    else if (S.pen || S.calib || PT_TOOLS[S.tool]) renderUI();
   });
   function endDrag(e) { if (!S.drag) return; var d = S.drag; S.drag = null; S.dragHint = null; d.up(evPt(e), e); render(); }
   svg.addEventListener('pointerup', endDrag);
@@ -2134,10 +2231,11 @@
   /* ---------- Befehle ---------- */
   function delSel() {
     var sc = selChild();
+    var ptEd = S.tool === 'direct' || PT_TOOLS[S.tool];
     if (sc && S.tool === 'direct' && sc.ch.t === 'path' && S.sel.seg != null && !S.sel.anchors.length) {
       deleteSegment(sc.item, sc.ch, S.sel.seg); S.sel.seg = null;
-    } else if (sc && S.tool === 'direct' && sc.ch.t === 'path' && S.sel.anchors.length) {
-      S.sel.anchors.sort(function (a, b) { return b - a; }).forEach(function (i) { sc.ch.pts.splice(i, 1); }); S.sel.anchors = [];
+    } else if (sc && ptEd && sc.ch.t === 'path' && S.sel.anchors.length) {
+      S.sel.anchors.sort(function (a, b) { return b - a; }).forEach(function (i) { removeAnchor(sc.ch, i); }); S.sel.anchors = [];
     } else if (sc) { sc.item.ch.splice(sc.item.ch.indexOf(sc.ch), 1); S.sel.child = null; }
     else { var pg = page(); pg.objs = pg.objs.filter(function (o) { return S.sel.ids.indexOf(o.id) < 0; }); S.sel.ids = []; }
     commit();
@@ -2168,6 +2266,7 @@
     if (S.pen && t !== 'pen') finishPen();
     S.tool = t; S.calib = null; S.measure = null; S.msnap = null;
     if (XF[t]) { S.sel.anchors = []; S.sel.seg = null; var sc = selChild(); if (sc && sc.ch.gen) S.sel.child = null; }          // gewähltes Bild/Linie bleibt gewählt
+    else if (PT_TOOLS[t]) { S.sel.anchors = []; S.sel.seg = null; var pc = selChild(); if (pc && pc.ch.t !== 'path') S.sel.child = null; }          // gewählte Linie bleibt gewählt
     else if (t !== 'direct' && t !== 'select') { S.sel.child = null; S.sel.anchors = []; }
     document.querySelectorAll('#tools button').forEach(function (b) { b.classList.toggle('on', b.dataset.tool === t); });
     svg.style.cursor = { select: 'default', direct: 'default', move: 'move', scale: 'nwse-resize', hand: 'grab', text: 'text' }[t] || 'crosshair';
@@ -2210,7 +2309,7 @@
   document.querySelectorAll('.menu > button').forEach(function (b) { b.addEventListener('mouseenter', function () { if (document.querySelector('.menu.open')) { closeMenus(); b.parentNode.classList.add('open'); } }); });
 
   /* ---------- Tastatur ---------- */
-  var KEYTOOLS = { v: 'select', a: 'direct', p: 'pen', b: 'free', l: 'line', r: 'rect', e: 'ellipse', g: 'fill', t: 'text', h: 'hand', m: 'measure', x: 'erase', w: 'move', d: 'rotate', k: 'scale' };
+  var KEYTOOLS = { v: 'select', a: 'direct', p: 'pen', b: 'free', l: 'line', r: 'rect', e: 'ellipse', g: 'fill', t: 'text', h: 'hand', m: 'measure', x: 'erase', w: 'move', d: 'rotate', k: 'scale', i: 'addpt', u: 'delpt' };
   window.addEventListener('keydown', function (e) {
     var tg = e.target, typing = tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT');
     if (document.querySelector('dialog[open]')) return;
@@ -2249,7 +2348,7 @@
     if (k.indexOf('arrow') === 0) {
       var d = e.shiftKey ? 1 : 0.1, dx = k === 'arrowleft' ? -d : k === 'arrowright' ? d : 0, dy = k === 'arrowup' ? -d : k === 'arrowdown' ? d : 0, sc = selChild();
       e.preventDefault();
-      if (sc && (S.tool === 'direct' || (XF[S.tool] && !sc.ch.gen))) {
+      if (sc && (S.tool === 'direct' || PT_TOOLS[S.tool] || (XF[S.tool] && !sc.ch.gen))) {
         var s = isc(sc.item);
         if (sc.ch.t === 'img') { sc.ch.x += dx / s; sc.ch.y += dy / s; }
         else (S.sel.anchors.length ? S.sel.anchors.map(function (i) { return sc.ch.pts[i]; }) : sc.ch.pts).forEach(function (pt) { pt.x += dx / s; pt.y += dy / s; });
@@ -2264,6 +2363,8 @@
   var ICONS = {
     select: [N_('Auswahl (V)'), '<path d="M5 3l11 9-5 1 3 6-2 1-3-6-4 3z" fill="currentColor" stroke="none"/>'],
     direct: [N_('Direktauswahl – Punkte bearbeiten (A)'), '<path d="M5 3l11 9-5 1 3 6-2 1-3-6-4 3z"/>'],
+    addpt: [N_('Punkt hinzufügen – Zwischenpunkt auf einer Linie setzen (I)'), '<path d="M2.5 20.5C5 14 11 12 21.5 14"/><circle cx="9" cy="14.8" r="2.7" fill="currentColor" stroke="none"/><path d="M17 2.5v7M13.5 6h7"/>'],
+    delpt: [N_('Punkt löschen – Nachbarpunkte direkt verbinden (U)'), '<path d="M2.5 20.5C5 14 11 12 21.5 14"/><circle cx="9" cy="14.8" r="2.7" fill="currentColor" stroke="none"/><path d="M13.5 6h7"/>'],
     move: [N_('Verschieben (W)'), '<path d="M12 3v18M3 12h18M9.5 5.5L12 3l2.5 2.5M9.5 18.5L12 21l2.5-2.5M5.5 9.5L3 12l2.5 2.5M18.5 9.5L21 12l-2.5 2.5"/>'],
     rotate: [N_('Drehen (D)'), '<path d="M19.5 12a7.5 7.5 0 1 1-2.5-5.600"/><path d="M17.5 2.5v4.300h-4.300"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>'],
     scale: [N_('Skalieren – vergrößern/verkleinern (K)'), '<rect x="3.5" y="12.5" width="8" height="8"/><path d="M3.5 9V3.5h17v17H15M12.5 11.5l5-5M13.5 6.5h4v4"/>'],
@@ -2278,7 +2379,7 @@
     measure: [N_('Messen – Länge von Linien und Abständen (M)'), '<path d="M3 16.5L16.5 3l4.5 4.5L7 21z"/><path d="M7.5 12l2 2M10.5 9l2 2M13.5 6l2 2"/>'],
     hand: [N_('Ansicht verschieben (H oder Leertaste)'), '<path d="M8 12V6a1.5 1.5 0 013 0v5V4.5a1.5 1.5 0 013 0V11V6a1.5 1.5 0 013 0v8c0 4-2.500 6-6 6-3 0-4.500-1.500-6.500-5L5 12.500c-.8-1.500 1.200-2.600 2.200-1.300z"/>']
   };
-  ['select', 'direct', null, 'move', 'rotate', 'scale', null, 'pen', 'free', 'line', 'rect', 'ellipse', null, 'fill', 'text', 'measure', 'erase', null, 'hand'].forEach(function (tl) {
+  ['select', 'direct', 'addpt', 'delpt', null, 'move', 'rotate', 'scale', null, 'pen', 'free', 'line', 'rect', 'ellipse', null, 'fill', 'text', 'measure', 'erase', null, 'hand'].forEach(function (tl) {
     if (!tl) return $('tools').appendChild(h('div', { class: 'gap' }));
     var b = h('button', { title: t(ICONS[tl][0]), onclick: function () { setTool(tl); render(); } });
     b.dataset.tool = tl; b.innerHTML = '<svg viewBox="0 0 24 24" style="color:#26231f">' + ICONS[tl][1] + '</svg>';

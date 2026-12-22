@@ -29,7 +29,7 @@ PotteryDrawer gibt es in zwei Fassungen mit denselben Funktionen und demselben P
 **Zeichnen und Nachzeichnen**
 - Gescannte Bleistift-Vorzeichnungen importieren (PNG, JPG, TIFF). Die Scan-Auflösung wird aus der Datei gelesen; die Zeichnung erscheint in Originalgröße (1:1) und wird im Tafelmaßstab dargestellt (Standard M. 1:3).
 - Zeichenstift wie in Illustrator oder Photoshop: Klick = Ecke, Ziehen = Kurve, Klick auf den Startpunkt schließt. Dazu Freihand, Linie, Rechteck und Ellipse.
-- Bestehende Linien jederzeit bearbeiten: fortsetzen oder verbinden, Ankerpunkte hinzufügen oder löschen, Segmente durch Ziehen biegen (nur das gezogene Segment ändert sich), Punkte per Rahmen wählen, Linien auftrennen, Richtung umkehren. Bézier-Griffe wie in Illustrator oder GIMP: Ein gewählter Ankerpunkt zeigt seine eigenen Griffe und die zugewandten Griffe der Nachbarpunkte.
+- Bestehende Linien jederzeit bearbeiten: fortsetzen oder verbinden, Ankerpunkte hinzufügen oder löschen, Segmente durch Ziehen biegen (nur das gezogene Segment ändert sich), Punkte per Rahmen wählen, Linien auftrennen, Richtung umkehren. Bézier-Griffe wie in Illustrator oder GIMP: Ein gewählter Ankerpunkt zeigt seine eigenen Griffe und die zugewandten Griffe der Nachbarpunkte. Zwei Werkzeuge in der Leiste setzen oder löschen Punkte mit einem Klick auf eine beliebige Linie: *Punkt hinzufügen* (I) und *Punkt löschen* (U; die beiden Nachbarpunkte werden dann direkt verbunden).
 - Einrasten beim Bearbeiten: Gezogene Ankerpunkte, neue Stiftpunkte sowie Anfang und Ende neuer Linien rasten an Linienenden, Ankerpunkten, Schnittpunkten und Linien ein.
 - *Messen* (Lineal, Taste M): Ziehen = Abstand, Klick auf eine Linie = ihre Länge bzw. ihr Umfang. Angezeigt in Originalgröße (nach dem Maßstab des Fundes) und auf der Tafel; rastet an Ankerpunkten, Schnittpunkten und Linien ein.
 - *Radieren/Schneiden* (Taste X): Rahmen über Linien ziehen = den Teil darin entfernen (genau, auch bei Kurven); Klick auf eine Linie = dort teilen (Schere); Alt+Klick = Segment entfernen.
@@ -116,6 +116,7 @@ Projekte werden als `*.potterydrawer.json` gespeichert (Bilder eingebettet). Bei
 | S | Einrasten an/aus | N | Neuen Fund beginnen |
 | M | Messen | X | Radieren/Schneiden |
 | W, D | Verschieben, Drehen | K | Skalieren (vergrößern/verkleinern) |
+| I | Punkt auf Linie hinzufügen | U | Punkt löschen |
 | Strg+← / → | Drehen | Strg+↑ / ↓ | Größe ändern |
 | Strg+Umschalt+V | An Originalposition einfügen | O | Vorzeichnungen ein/aus |
 | F1 | Hilfe | | |

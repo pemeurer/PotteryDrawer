@@ -135,13 +135,14 @@ class Canvas(QWidget):
         self.update()
         if st.tool != self._last_tool:
             self._last_tool = st.tool
+            self._pen_hint = None
             self._apply_cursor()
             self.toolChanged.emit(st.tool)
         key = self._sel_key()
         if key != self._last_sel:
             self._last_sel = key
             self.selectionChanged.emit()
-        if st.tool != 'pen':
+        if st.tool != 'pen' and st.tool not in M.PT_TOOLS:
             self._pen_hint = None
         hint = self._pen_hint or M.status_hint(st)
         if hint != self._last_hint:
@@ -504,8 +505,8 @@ class Canvas(QWidget):
                         p.setPen(QPen(sel, 3))
                         p.setBrush(Qt.BrushStyle.NoBrush)
                         p.drawPath(qp)
-                if st.tool == 'direct':
-                    HSd = {h['i']: h for h in M.handle_set(st, c)}      # eigene und zugewandte Nachbargriffe
+                if st.tool == 'direct' or st.tool in M.PT_TOOLS:
+                    HSd = {h['i']: h for h in M.handle_set(st, c)} if st.tool == 'direct' else {}      # eigene und zugewandte Nachbargriffe
                     for i, a in enumerate(c['pts']):
                         P = S(M.to_page(it, a))
                         on = i in st.sel['anchors']
@@ -570,6 +571,37 @@ class Canvas(QWidget):
                 p.setPen(sel)
                 cu = S(self.cursor_pt)
                 p.drawText(QPointF(cu.x() + 9, cu.y() + 16), M.PEN_MARK[hv['kind']])
+        if st.tool in M.PT_TOOLS and self.cursor_pt and not self.drag:      # Linie unter dem Zeiger mit ihren Punkten
+            ph = M.pt_hit(st, self.cursor_pt, self.px(), st.tool == 'delpt')
+            if ph and ph['kind'] != 'gen':
+                hit, hch, kind = ph['item'], ph['ch'], ph['kind']
+                if not ch or ch['ch'] is not hch:
+                    hs = R.item_transform_scale(hit)
+                    tr = QTransform()
+                    tr.translate((hit['x'] - v['x']) * z, (hit['y'] - v['y']) * z)
+                    tr.scale(hs * z, hs * z)
+                    p.setPen(line_pen)
+                    p.setBrush(Qt.BrushStyle.NoBrush)
+                    p.drawPath(tr.map(R.path_to_qpath(hch)))
+                    for a in hch['pts']:
+                        sq(S(M.to_page(hit, a)), white)
+                if kind == 'add':
+                    p.setPen(Qt.PenStyle.NoPen)
+                    p.setBrush(sel)
+                    p.drawEllipse(S(M.to_page(hit, ph)), 3.5, 3.5)
+                elif kind == 'remove':
+                    C = S(M.to_page(hit, hch['pts'][ph['i']]))
+                    p.setPen(QPen(QColor(CALIB_COLOR), 1.5))
+                    p.setBrush(QColor(224, 51, 31, 64))
+                    p.drawRect(QRectF(C.x() - 5, C.y() - 5, 10, 10))
+                if kind in M.PEN_MARK:
+                    f = QFont('Segoe UI')
+                    f.setPixelSize(13)
+                    f.setBold(True)
+                    p.setFont(f)
+                    p.setPen(sel)
+                    cu = S(self.cursor_pt)
+                    p.drawText(QPointF(cu.x() + 9, cu.y() + 16), M.PEN_MARK[kind])
         if st.free and st.free.get('pts'):
             pen = QPen(R.qcolor(st.style.get('stroke')), max(1.0, (st.style.get('width') or 0) * M.PT * z))
             pen.setCapStyle(Qt.PenCapStyle.FlatCap)
@@ -1278,6 +1310,53 @@ class Canvas(QWidget):
             st.sel['anchors'] = [G.insert_point(c, nr['seg'], (nr['t'] - math.floor(nr['t'])) or nr['t'])]
             self.commit(True)
 
+    # --- Punkt hinzufügen / löschen
+    def _pt_pick(self, hv) -> bool:
+        """Linie zu hv wählen (ptPick); False: nichts getroffen bzw. automatische Gegenseite (Profil gewählt)."""
+        st = self.state
+        if not hv:
+            st.sel = M.empty_sel()
+            return False
+        st.sel = {'ids': [hv['item']['id']], 'child': {'item': hv['item']['id'], 'id': hv['ch']['id']}, 'anchors': [], 'seg': None}
+        M.style_from_path(st, hv['ch'])
+        if hv['kind'] == 'gen':
+            self._toast(t(MIRROR_SELECT_MSG), 5000)
+        return hv['kind'] != 'gen'
+
+    def _down_addpt(self, p, _e):
+        st = self.state
+        hv = M.pt_hit(st, p, self.px(), False)
+        if not self._pt_pick(hv):
+            return
+        it, c, new = hv['item'], hv['ch'], hv['kind'] == 'add'
+        i = G.insert_point(c, hv['seg'], hv['t']) if new else hv['i']
+        a, d = c['pts'][i], {'moved': False}
+        st.sel['anchors'] = [i]
+
+        def move(q, ev):                            # gleich weiterziehen verschiebt den Punkt
+            if not d['moved'] and M.near(q, p, 3, self.px()):
+                return
+            d['moved'] = True
+            sn = M.measure_snap(st, q, self.px(), ev.alt, {'c': c, 'i': i})
+            st.msnap = sn if sn['kind'] else None
+            l = M.to_local(it, sn['p'])
+            a['x'], a['y'] = l['x'], l['y']
+
+        def up(_q, _ev):
+            st.msnap = None
+            if new or d['moved']:
+                self.commit()
+        self._start_drag(move, up)
+
+    def _down_delpt(self, p, _e):
+        hv = M.pt_hit(self.state, p, self.px(), True)
+        if not self._pt_pick(hv) or hv['kind'] != 'remove':
+            return
+        M.remove_anchor(hv['ch'], hv['i'])
+        if len(hv['ch']['pts']) < 2:
+            self._toast(t(M.LINE_GONE_MSG))
+        self.commit()
+
     # --- Zeichenstift
     def _down_pen(self, p, e):
         st, px = self.state, self.px()
@@ -1294,7 +1373,7 @@ class Canvas(QWidget):
                 self._toast(M.continue_path(st, hv['item'], hv['ch'], hv['end'] == 'start'))
                 return
             if kind == 'remove':                    # auf Ankerpunkt der gewählten Linie: Punkt löschen
-                hv['ch']['pts'].pop(hv['i'])
+                M.remove_anchor(hv['ch'], hv['i'])
                 st.sel = {'ids': [hv['item']['id']], 'child': {'item': hv['item']['id'], 'id': hv['ch']['id']},
                           'anchors': [], 'seg': None}
                 return self.commit()
@@ -1595,6 +1674,14 @@ class Canvas(QWidget):
                 self._sync(False, doc=False)
             else:
                 self.update()
+        elif self.state.tool in M.PT_TOOLS and not self.state.calib:      # Hinweis, was ein Klick bewirkt
+            hv = M.pt_hit(self.state, p, self.px(), self.state.tool == 'delpt')
+            ph = t(M.PT_HINT[hv['kind']]) if hv and hv['kind'] in M.PT_HINT else None
+            if ph != self._pen_hint:
+                self._pen_hint = ph
+                self._sync(False, doc=False)
+            else:
+                self.update()
         elif self.state.pen or self.state.calib:
             self.update()
         e.accept()
@@ -1729,7 +1816,7 @@ class Canvas(QWidget):
         dy = -d if key == K.Key_Up else d if key == K.Key_Down else 0
         st = self.state
         sc = st.sel_child()
-        if sc and (st.tool == 'direct' or (st.tool in M.XF_TOOLS and not sc['ch'].get('gen'))):
+        if sc and (st.tool == 'direct' or st.tool in M.PT_TOOLS or (st.tool in M.XF_TOOLS and not sc['ch'].get('gen'))):
             s, c = M.isc(sc['item']), sc['ch']
             if c.get('t') == 'img':
                 c['x'] += dx / s

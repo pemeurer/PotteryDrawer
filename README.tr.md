@@ -29,7 +29,7 @@ PotteryDrawer, aynı işlevlere ve aynı proje biçimine sahip iki sürüm hâli
 **Çizim ve üzerinden çizim**
 - Taranmış kurşun kalem taslak çizimlerini içe aktarma (PNG, JPG, TIFF). Tarama çözünürlüğü dosyadan okunur; çizim gerçek boyutunda (1:1) tanınır ve levha ölçeğinde gösterilir (varsayılan 1:3).
 - Illustrator veya Photoshop'taki gibi kalem aracı: tıklama = köşe, sürükleme = eğri, başlangıç noktasına tıklama = kapat. Ayrıca serbest çizim, çizgi, dikdörtgen ve elips araçları.
-- Mevcut çizgileri her zaman düzenleme: çizgiye devam etme veya çizgileri birleştirme, bağlantı noktası ekleme veya silme, segmentleri sürükleyerek bükme (yalnızca sürüklenen segment değişir), noktaları çerçeveyle seçme, çizgileri ayırma, yönü ters çevirme. Illustrator veya GIMP'teki gibi Bézier tutamaçları: seçili bir bağlantı noktası kendi tutamaçlarını ve komşu noktaların ona bakan tutamaçlarını gösterir.
+- Mevcut çizgileri her zaman düzenleme: çizgiye devam etme veya çizgileri birleştirme, bağlantı noktası ekleme veya silme, segmentleri sürükleyerek bükme (yalnızca sürüklenen segment değişir), noktaları çerçeveyle seçme, çizgileri ayırma, yönü ters çevirme. Illustrator veya GIMP'teki gibi Bézier tutamaçları: seçili bir bağlantı noktası kendi tutamaçlarını ve komşu noktaların ona bakan tutamaçlarını gösterir. Araç çubuğundaki iki araç, herhangi bir çizgiye tek tıklamayla nokta ekler veya siler: *Nokta ekle* (I) ve *Nokta sil* (U; ardından iki komşu nokta doğrudan birleştirilir).
 - Düzenlerken yaslama: sürüklenen bağlantı noktaları, yeni kalem noktaları ve yeni çizgilerin başlangıç ve bitiş noktaları çizgi uçlarına, bağlantı noktalarına, kesişim noktalarına ve çizgilere yaslanır.
 - *Ölç* (cetvel, M tuşu): sürükleme = mesafe, bir çizgiye tıklama = çizginin uzunluğu veya çevresi. Gerçek boyutta (buluntunun ölçeğine göre) ve levha üzerindeki boyutta gösterilir; bağlantı noktalarına, kesişim noktalarına ve çizgilere yaslanır.
 - *Silgi/makas* (X tuşu): çizgilerin üzerine çerçeve çizme = içindeki kısmı silme (eğrilerde de tam olarak); bir çizgiye tıklama = orada bölme (makas); Alt+tıklama = segmenti silme.
@@ -116,6 +116,7 @@ Projeler `*.potterydrawer.json` olarak kaydedilir (görüntüler gömülüdür).
 | S | Yaslama açık/kapalı | N | Yeni buluntuya başla |
 | M | Ölç | X | Silgi/makas |
 | W, D | Taşı, döndür | K | Ölçekle (büyüt/küçült) |
+| I | Çizgiye nokta ekle | U | Nokta sil |
 | Ctrl+← / → | Döndür | Ctrl+↑ / ↓ | Boyutu değiştir |
 | Ctrl+Shift+V | Yerinde yapıştır | O | Taslak çizimler açık/kapalı |
 | F1 | Yardım | | |
