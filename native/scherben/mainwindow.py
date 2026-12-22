@@ -48,6 +48,9 @@ _SAFE_ID = re.compile(r'[A-Za-z0-9_-]{1,64}')
 ICONS = {
     'select': '<path d="M5 3l11 9-5 1 3 6-2 1-3-6-4 3z" fill="#26231f" stroke="none"/>',
     'direct': '<path d="M5 3l11 9-5 1 3 6-2 1-3-6-4 3z"/>',
+    'move': '<path d="M12 3v18M3 12h18M9.5 5.5L12 3l2.5 2.5M9.5 18.5L12 21l2.5-2.5M5.5 9.5L3 12l2.5 2.5M18.5 9.5L21 12l-2.5 2.5"/>',
+    'rotate': '<path d="M19.5 12a7.5 7.5 0 1 1-2.5-5.6"/><path d="M17.5 2.5v4.3h-4.3"/><circle cx="12" cy="12" r="1.2" fill="#26231f"/>',
+    'scale': '<rect x="3.5" y="12.5" width="8" height="8"/><path d="M3.5 9V3.5h17v17H15M12.5 11.5l5-5M13.5 6.5h4v4"/>',
     'pen': '<path d="M4 20l2-7 9-9 5 5-9 9z"/><path d="M13 6l5 5"/><circle cx="4.5" cy="19.5" r="1.2" fill="#26231f"/>',
     'free': '<path d="M3 17c3-8 5-9 7-4s4 4 6-2 3-5 5-3"/>',
     'line': '<path d="M4 19L20 5"/>',
@@ -144,6 +147,7 @@ def help_html() -> str:
         (k(_key('Del')), t('Löschen'), _esc(t('Pfeiltasten')), t('0,1 mm schieben (⇧ = 1 mm)')),
         (k(t('Strg+←/→')), t('Auswahl drehen (15°, ⇧ = 1°)'), k(t('Strg+↑/↓')), t('Auswahl vergrößern/verkleinern (10 %, ⇧ = 1 %)')),
         (k('M'), t('Messen (Länge, Abstand)'), k('X'), t('Radieren/Schneiden')),
+        (k('W') + ' ' + k('D'), t('Verschieben, Drehen'), k('K'), t('Skalieren (vergrößern/verkleinern)')),
         (k('S'), t('Einrasten an/aus (Alt beim Ziehen = frei)'), k('F1'), t('Kurzanleitung & Tastenkürzel')),
         (k('N'), t('Neuer Fund beginnen'), k('O'), t('Vorzeichnungen ein/aus')),
         (_esc(t('Doppelklick')), t('Direktauswahl: Punkt einfügen / Ecke↔Kurve'), k('⇧'), t('45°-Raster, proportional')),
@@ -881,7 +885,7 @@ class MainWindow(QMainWindow):
         self._tool_group.setExclusive(True)
         for tool in M.TOOLBAR:
             if tool is None:
-                tl.addSpacing(8)
+                tl.addSpacing(6)
                 continue
             b = QToolButton()
             b.setIcon(tool_icon(tool))

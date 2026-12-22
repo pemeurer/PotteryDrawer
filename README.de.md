@@ -33,7 +33,7 @@ PotteryDrawer gibt es in zwei Fassungen mit denselben Funktionen und demselben P
 - Einrasten beim Bearbeiten: Gezogene Ankerpunkte, neue Stiftpunkte sowie Anfang und Ende neuer Linien rasten an Linienenden, Ankerpunkten, Schnittpunkten und Linien ein.
 - *Messen* (Lineal, Taste M): Ziehen = Abstand, Klick auf eine Linie = ihre Länge bzw. ihr Umfang. Angezeigt in Originalgröße (nach dem Maßstab des Fundes) und auf der Tafel; rastet an Ankerpunkten, Schnittpunkten und Linien ein.
 - *Radieren/Schneiden* (Taste X): Rahmen über Linien ziehen = den Teil darin entfernen (genau, auch bei Kurven); Klick auf eine Linie = dort teilen (Schere); Alt+Klick = Segment entfernen.
-- *Transformieren:* Mehrfachauswahl mit Strg/⌘- und Umschalt-Klick. Auswahlrahmen mit Eckgriffen (Größe bzw. Maßstab) und Drehgriff (Umschalt = 15°-Schritte) für ein oder mehrere Objekte. Feld „Transformieren“ mit 3×3-Bezugspunkt, X/Y, B/H (proportional, ändert den Maßstab), Winkel und Knöpfen (drehen ±90°/±15°, horizontal/vertikal spiegeln, ±10 %). Tastatur: Strg+←/→ drehen, Strg+↑/↓ Größe.
+- *Transformieren:* Mehrfachauswahl mit Strg/⌘- und Umschalt-Klick. Auswahlrahmen mit Eckgriffen (Größe bzw. Maßstab) und Drehgriff (Umschalt = 15°-Schritte) für ein oder mehrere Objekte. Feld „Transformieren“ mit 3×3-Bezugspunkt, X/Y, B/H (proportional, ändert den Maßstab), Winkel und Knöpfen (drehen ±90°/±15°, horizontal/vertikal spiegeln, ±10 %). Tastatur: Strg+←/→ drehen, Strg+↑/↓ Größe. Auch als Werkzeuge in der linken Leiste: Verschieben (W), Drehen (D) und Skalieren (K) – irgendwo auf der Tafel ziehen, um den gewählten Bezugspunkt; sie wirken auch auf ein einzelnes gewähltes Bild oder eine Linie.
 - Bild oder Vorzeichnung *ersetzen:* Eine überarbeitete Fassung kommt an dieselbe Stelle (Mitte, Drehung und Ebene bleiben erhalten). *An Originalposition einfügen* (Strg+Umschalt+V), auch auf einer anderen Tafel.
 - Liniendicke (Standard 0,5 pt), Farbe, gestrichelte/gepunktete Linien, Füllen geschlossener Flächen – auch von Flächen, die mehrere Linien umschließen.
 - Rückgängig mit der Rücktaste oder Strg+Z, Wiederholen mit Strg+Y.
@@ -115,6 +115,7 @@ Projekte werden als `*.potterydrawer.json` gespeichert (Bilder eingebettet). Bei
 | Rücktaste / Strg+Z | Rückgängig | Strg+Y | Wiederholen |
 | S | Einrasten an/aus | N | Neuen Fund beginnen |
 | M | Messen | X | Radieren/Schneiden |
+| W, D | Verschieben, Drehen | K | Skalieren (vergrößern/verkleinern) |
 | Strg+← / → | Drehen | Strg+↑ / ↓ | Größe ändern |
 | Strg+Umschalt+V | An Originalposition einfügen | O | Vorzeichnungen ein/aus |
 | F1 | Hilfe | | |

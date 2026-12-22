@@ -33,7 +33,7 @@ PotteryDrawer existe en dos versiones con las mismas funciones y el mismo format
 - Ajuste durante la edición: los puntos de anclaje arrastrados, los nuevos puntos de la pluma y el inicio y el final de las líneas nuevas se ajustan a extremos de línea, puntos de anclaje, intersecciones y líneas.
 - *Medir* (regla, tecla M): arrastrar = distancia; clic en una línea = su longitud o su perímetro. Se indica a tamaño real (según la escala de la pieza) y en la lámina; se ajusta a puntos de anclaje, intersecciones y líneas.
 - *Borrar/cortar* (tecla X): arrastrar un recuadro sobre líneas = eliminar la parte interior (con precisión, también en curvas); clic en una línea = dividirla en ese punto (tijeras); Alt+clic = eliminar el tramo.
-- *Transformar:* selección múltiple con Ctrl/⌘+clic y Mayús+clic. Marco de selección con tiradores de esquina (tamaño o escala) y tirador de giro (Mayús = pasos de 15°) para uno o varios objetos. Campo «Transformar» con punto de referencia de 3×3, X/Y, An/Al (proporcional, cambia la escala), ángulo y botones (girar ±90°/±15°, reflejar horizontal/verticalmente, ±10 %). Teclado: Ctrl+←/→ girar, Ctrl+↑/↓ tamaño.
+- *Transformar:* selección múltiple con Ctrl/⌘+clic y Mayús+clic. Marco de selección con tiradores de esquina (tamaño o escala) y tirador de giro (Mayús = pasos de 15°) para uno o varios objetos. Campo «Transformar» con punto de referencia de 3×3, X/Y, An/Al (proporcional, cambia la escala), ángulo y botones (girar ±90°/±15°, reflejar horizontal/verticalmente, ±10 %). Teclado: Ctrl+←/→ girar, Ctrl+↑/↓ tamaño. También como herramientas en la barra izquierda: mover (W), girar (D) y escalar (K) – arrastrar en cualquier lugar de la lámina, alrededor del punto de referencia elegido; también actúan sobre una sola imagen o línea seleccionada.
 - *Reemplazar* una imagen o un boceto: una versión revisada ocupa el mismo lugar (se conservan el centro, el giro y la capa). *Pegar en el mismo sitio* (Ctrl+Mayús+V), también en otra lámina.
 - Grosor de línea (por defecto 0,5 pt), color, líneas discontinuas o punteadas, relleno de superficies cerradas, incluso de superficies delimitadas por varias líneas.
 - Deshacer con la tecla Retroceso o Ctrl+Z, rehacer con Ctrl+Y.
@@ -115,6 +115,7 @@ Los proyectos se guardan como `*.potterydrawer.json` (con las imágenes incrusta
 | Retroceso / Ctrl+Z | Deshacer | Ctrl+Y | Rehacer |
 | S | Activar/desactivar ajuste | N | Empezar una pieza nueva |
 | M | Medir | X | Borrar/cortar |
+| W, D | Mover, girar | K | Escalar (ampliar/reducir) |
 | Ctrl+← / → | Girar | Ctrl+↑ / ↓ | Cambiar el tamaño |
 | Ctrl+Mayús+V | Pegar en el mismo sitio | O | Mostrar/ocultar bocetos |
 | F1 | Ayuda | | |

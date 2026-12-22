@@ -33,7 +33,7 @@ PotteryDrawer è disponibile in due versioni, con le stesse funzioni e lo stesso
 - Aggancio durante la modifica: i punti di ancoraggio trascinati, i nuovi punti della penna e l'inizio e la fine delle nuove linee si agganciano a estremità di linee, punti di ancoraggio, intersezioni e linee.
 - *Misura* (righello, tasto M): trascina = distanza, clic su una linea = la sua lunghezza o il suo perimetro. Il valore è indicato in grandezza reale (secondo la scala del reperto) e sulla tavola; aggancio a punti di ancoraggio, intersezioni e linee.
 - *Gomma/forbici* (tasto X): trascinando un riquadro sulle linee si rimuove la parte al suo interno (con precisione, anche sulle curve); clic su una linea = dividerla in quel punto (forbici); Alt+clic = rimuovi il segmento.
-- *Trasforma:* selezione multipla con Ctrl/⌘+clic e Maiusc+clic. Riquadro di selezione con maniglie d'angolo (dimensione o scala) e maniglia di rotazione (Maiusc = passi di 15°) per uno o più oggetti. Campo «Trasforma» con punto di riferimento 3×3, X/Y, L/A (proporzionale, cambia la scala), angolo e pulsanti (ruota di ±90°/±15°, rifletti orizzontalmente/verticalmente, ±10 %). Da tastiera: Ctrl+←/→ ruota, Ctrl+↑/↓ dimensione.
+- *Trasforma:* selezione multipla con Ctrl/⌘+clic e Maiusc+clic. Riquadro di selezione con maniglie d'angolo (dimensione o scala) e maniglia di rotazione (Maiusc = passi di 15°) per uno o più oggetti. Campo «Trasforma» con punto di riferimento 3×3, X/Y, L/A (proporzionale, cambia la scala), angolo e pulsanti (ruota di ±90°/±15°, rifletti orizzontalmente/verticalmente, ±10 %). Da tastiera: Ctrl+←/→ ruota, Ctrl+↑/↓ dimensione. Anche come strumenti nella barra a sinistra: sposta (W), ruota (D) e scala (K) – trascinare ovunque sulla tavola, attorno al punto di riferimento scelto; agiscono anche su una singola immagine o linea selezionata.
 - *Sostituisci* immagine o bozza a matita: una versione rielaborata prende lo stesso posto (centro, rotazione e livello restano invariati). *Incolla nella posizione originale* (Ctrl+Maiusc+V), anche su un'altra tavola.
 - Spessore della linea (predefinito 0,5 pt), colore, linee tratteggiate/punteggiate, riempimento di aree chiuse, anche di aree racchiuse da più linee.
 - Annulla con Backspace o Ctrl+Z, ripeti con Ctrl+Y.
@@ -115,6 +115,7 @@ I progetti vengono salvati come `*.potterydrawer.json` (con le immagini incorpor
 | Backspace / Ctrl+Z | Annulla | Ctrl+Y | Ripeti |
 | S | Aggancio on/off | N | Inizia un nuovo reperto |
 | M | Misura | X | Gomma/forbici |
+| W, D | Sposta, ruota | K | Scala (ingrandisci/riduci) |
 | Ctrl+← / → | Ruota | Ctrl+↑ / ↓ | Cambia dimensione |
 | Ctrl+Maiusc+V | Incolla nella posizione originale | O | Mostra/nascondi bozze a matita |
 | F1 | Aiuto | | |

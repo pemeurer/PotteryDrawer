@@ -167,7 +167,8 @@ SVG_FUNCS = ['esc', 'num', 'de', 'r3', 'clone', 'parseScale', 'fmtScale', 'isc',
              'isVorlage', 'itemBBoxLocal', 'itemBBox', 'labelText', 'labelPos', 'captionText', 'layout', 'anchorY', 'scalePhrase', 'si',
              'refScale', 'anchorX', 'op', 'cols', 'fontAttr', 'textEl', 'wrapText', 'scaleBarMarkup', 'pageMarkup', 'pathMarkup',
              'imgMarkup', 'geoMarkup', 'geoTransform', 'labelMarkup', 'showsRadius', 'vesselRefs', 'radiusPos', 'textMarkup', 'buildSVG',
-             'normDeg', 'refPoint', 'rotateObj', 'scaleObj', 'flipObj']
+             'normDeg', 'refPoint', 'rotateObj', 'freezeVessel', 'childById', 'vesselParts', 'vesselSig',
+             'scaleObj', 'flipObj']
 
 
 def parity_objs():
@@ -179,6 +180,9 @@ def parity_objs():
     a['label'] = {'dx': 2, 'dy': -1}
     b = path_item(120, 90, '1:2', '511', w=20, h=40, oid='B')
     b['rot'] = 170
+    b['ch'][0]['clipX'] = {'x': 5, 'side': 'right'}          # ausgeblendeter Teil jenseits der Achse
+    b['vprof'] = b['ch'][0]['id'] = 'prof'
+    b['dia'] = 12
     t1 = text_obj(60, 200, 'Grube 12\nzweite Zeile', 8, oid='T1')
     t2 = text_obj(140, 220, 'gedreht', 11, rot=-30, oid='T2')
     t2['align'] = 'middle'

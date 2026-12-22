@@ -65,13 +65,15 @@ WIDTH_CHIPS = [0.25, 0.35, 0.5, 0.75, 1, 1.5]
 STROKE_SWATCHES = [INK, '#000000', '#6e6e6e', '#c0392b']
 FILL_SWATCHES = ['none', INK, '#8c8c8c', '#d0d0d0', '#ffffff']
 DASHES = [('solid', N_('durchgezogen')), ('dashed', N_('gestrichelt (ergänzt)')), ('dotted', N_('gepunktet'))]   # Anzeige mit t()
-TOOLS = ['select', 'direct', 'pen', 'free', 'line', 'rect', 'ellipse', 'fill', 'text', 'measure', 'erase', 'hand']
-TOOLBAR = ['select', 'direct', None, 'pen', 'free', 'line', 'rect', 'ellipse', None, 'fill', 'text', 'measure', 'erase', None, 'hand']
+TOOLS = ['select', 'direct', 'move', 'rotate', 'scale', 'pen', 'free', 'line', 'rect', 'ellipse', 'fill', 'text', 'measure', 'erase', 'hand']
+XF_TOOLS = ('move', 'rotate', 'scale')         # Verschieben, Drehen, Skalieren (XF im JS)
+TOOLBAR = ['select', 'direct', None, 'move', 'rotate', 'scale', None, 'pen', 'free', 'line', 'rect', 'ellipse', None, 'fill', 'text', 'measure', 'erase', None, 'hand']
 KEYTOOLS = {'v': 'select', 'a': 'direct', 'p': 'pen', 'b': 'free', 'l': 'line', 'r': 'rect', 'e': 'ellipse', 'g': 'fill', 't': 'text', 'h': 'hand',
-            'm': 'measure', 'x': 'erase'}
+            'm': 'measure', 'x': 'erase', 'w': 'move', 'd': 'rotate', 'k': 'scale'}
 # Deutsche Quelltexte; angezeigt werden sie mit I18N.t() in der Sprache der Oberfläche
 TOOL_TITLES = {
     'select': N_('Auswahl (V)'), 'direct': N_('Direktauswahl – Punkte bearbeiten (A)'), 'pen': N_('Zeichenstift – Linien nachfahren (P)'),
+    'move': N_('Verschieben (W)'), 'rotate': N_('Drehen (D)'), 'scale': N_('Skalieren – vergrößern/verkleinern (K)'),
     'free': N_('Freihand (B)'), 'line': N_('Linie (L)'), 'rect': N_('Rechteck (R)'), 'ellipse': N_('Ellipse / Kreis (E)'),
     'fill': N_('Fläche füllen (G)'), 'text': N_('Text (T)'), 'measure': N_('Messen – Länge von Linien und Abständen (M)'),
     'erase': N_('Radieren/Schneiden – Linienstücke entfernen, Linien teilen (X)'),
@@ -80,6 +82,9 @@ TOOL_TITLES = {
 HINTS = {
     'select': N_('Auswahl: Fund ziehen (rastet ein; Alt = frei, S = Einrasten aus) · Ecke ziehen = Maßstab ändern · Trennlinie ziehen = Sektor ändern'),
     'direct': N_('Direktauswahl: Punkte/Griffe ziehen · Segment ziehen = biegen, anklicken = wählen · Rahmen = Punkte wählen · Alt+Punkt = Griffe neu · Doppelklick = Punkt einfügen / Ecke↔Kurve · Entf = löschen'),
+    'move': N_('Verschieben: Objekt ziehen – oder irgendwo ziehen, um die Auswahl zu verschieben (Alt = ohne Einrasten) · ⇧/Strg+Klick = Auswahl ergänzen'),
+    'rotate': N_('Drehen: irgendwo ziehen dreht die Auswahl um den Bezugspunkt (⇧ = 15°-Schritte) · Klick = anderes Objekt wählen'),
+    'scale': N_('Skalieren: vom Bezugspunkt weg ziehen = vergrößern, darauf zu = verkleinern · Ecke ziehen = Gegenecke bleibt stehen · Klick = anderes Objekt wählen'),
     'erase': N_('Radieren: Rahmen über Linien ziehen = Teil darin entfernen · Klick auf eine Linie = dort teilen (Schere) · Alt+Klick = Segment entfernen'),
     'measure': N_('Messen: Linie anklicken = ihre Länge · Ziehen = Abstand · rastet an Punkten, Schnittpunkten und Linien ein (Alt = frei, ⇧ = 45°)'),
     'pen': N_('Zeichenstift: Klick = Ecke · Ziehen = Kurve · ⌫ = letzter Punkt · Enter/Doppelklick = fertig · Startpunkt = schließen · Linienende = fortsetzen/verbinden · auf Linie = Punkt +, auf Punkt = Punkt −'),
@@ -1665,6 +1670,9 @@ def transform_item(state: AppState, it: dict, kind: str, deg: float = 0) -> None
         return
     cx = (bb['x0'] + bb['x1']) / 2
     cy = (bb['y0'] + bb['y1']) / 2
+    if kind == 'rot' and not (sc and sc['item'] is it):          # ganzer Fund
+        rotate_obj(it, deg, to_page(it, {'x': cx, 'y': cy}))
+        return state.commit()
     a = (deg or 0) * math.pi / 180
     co, si = math.cos(a), math.sin(a)
     if kind == 'flip':
@@ -1684,12 +1692,8 @@ def transform_item(state: AppState, it: dict, kind: str, deg: float = 0) -> None
         else:
             c['rot'] = (c.get('rot') or 0) + deg
     prof = child_by_id(it, it['vprof']) if it.get('vprof') else None
-    if prof is not None and any(c is prof for c in lst):          # ganzer Fund oder gerade das Profil
-        if kind == 'flip':
-            it['profRight'] = not it.get('profRight')             # sync_vessels baut korrekt neu auf
-        else:
-            it['mirrorLive'] = False                              # gedreht: kein sinnvoller Neuaufbau
-            it['vsig'] = vessel_sig(it, prof)
+    if kind == 'flip' and prof is not None and any(c is prof for c in lst):
+        it['profRight'] = not it.get('profRight')                 # sync_vessels baut korrekt neu auf
     state.commit()
 
 
@@ -1734,6 +1738,10 @@ def rotate_obj(o: dict, deg: float, pv: dict) -> None:
         for c in o['ch']:
             if c.get('t') == 'path':
                 G.map_path(c, f)
+                cx = c.get('clipX')
+                if cx:                      # Schnittkante an der Achse dreht mit
+                    q = f(cx['x'], cx.get('y') or 0)
+                    c['clipX'] = {'x': q['x'], 'y': q['y'], 'rot': norm_deg((cx.get('rot') or 0) + deg), 'side': cx.get('side')}
                 continue
             n = f(c['x'] + c['w'] / 2, c['y'] + c['h'] / 2)
             c['x'] = n['x'] - c['w'] / 2
@@ -1782,6 +1790,11 @@ def flip_obj(o: dict, vert: bool, pv: dict) -> None:
         for c in o['ch']:
             if c.get('t') == 'path':
                 G.map_path(c, f)
+                cx = c.get('clipX')
+                if cx:
+                    q, sd = f(cx['x'], cx.get('y') or 0), cx.get('side')
+                    c['clipX'] = {'x': q['x'], 'y': q['y'], 'rot': norm_deg(-(cx.get('rot') or 0)),
+                                  'side': sd if vert else 'left' if sd == 'right' else 'right'}
                 continue
             n = f(c['x'] + c['w'] / 2, c['y'] + c['h'] / 2)
             c['x'] = n['x'] - c['w'] / 2
@@ -1850,6 +1863,60 @@ def move_sel_to(state: AppState, axis: str, v: float, rp: dict, objs: list | Non
     state.commit()
 
 
+NEED_OBJ = N_('Bitte zuerst ein Objekt anklicken.')
+
+
+def rotate_child(it: dict, c: dict, deg: float, pv: dict) -> None:
+    """Einzelnes Teil um den Seitenpunkt pv drehen (rotateChild im JS). Kein Commit."""
+    a, lp = deg * math.pi / 180, to_local(it, pv)
+    co, si = math.cos(a), math.sin(a)
+
+    def f(x, y):
+        return {'x': lp['x'] + (x - lp['x']) * co - (y - lp['y']) * si, 'y': lp['y'] + (x - lp['x']) * si + (y - lp['y']) * co}
+    if c.get('t') == 'path':
+        return G.map_path(c, f)
+    n = f(c['x'] + c['w'] / 2, c['y'] + c['h'] / 2)
+    c['x'], c['y'] = n['x'] - c['w'] / 2, n['y'] - c['h'] / 2
+    c['rot'] = norm_deg((c.get('rot') or 0) + deg)
+
+
+def scale_child(it: dict, c: dict, k: float, pv: dict) -> None:
+    """Einzelnes Teil um den Seitenpunkt pv skalieren (scaleChild im JS). Kein Commit."""
+    lp = to_local(it, pv)
+
+    def f(x, y):
+        return {'x': lp['x'] + (x - lp['x']) * k, 'y': lp['y'] + (y - lp['y']) * k}
+    if c.get('t') == 'path':
+        return G.map_path(c, f)
+    n = f(c['x'], c['y'])
+    c['x'], c['y'] = n['x'], n['y']
+    c['w'] *= k
+    c['h'] *= k
+
+
+def xf_target(state: AppState) -> dict | None:
+    """Worauf Verschieben/Drehen/Skalieren wirken: gewähltes Teil (Bild, Linie), sonst alle ausgewählten Objekte
+    (xfTarget im JS): {'sc', 'it', 'list', 'pv', 'rot'(deg, pv), 'scale'(f, pv)}."""
+    sc, so = state.sel_child(), state.sel_objs()
+    if sc and not sc['ch'].get('gen'):
+        it, c = sc['item'], sc['ch']
+        cb = child_bbox(c)
+        return {'sc': sc, 'it': None, 'list': [c],
+                'pv': to_page(it, {'x': (cb['x0'] + cb['x1']) / 2, 'y': (cb['y0'] + cb['y1']) / 2}),
+                'rot': lambda deg, pv: rotate_child(it, c, deg, pv), 'scale': lambda f, pv: scale_child(it, c, f, pv)}
+    if not so:
+        return None
+
+    def rot(deg, pv):
+        for o in so:
+            rotate_obj(o, deg, pv)
+
+    def scale(f, pv):
+        for o in so:
+            scale_obj(o, f, pv)
+    return {'sc': None, 'it': state.sel_item(), 'list': so, 'pv': ref_point(sel_bbox(state, so), None, state), 'rot': rot, 'scale': scale}
+
+
 def snapshot_objs(objs: list) -> list:
     return [clone(o) for o in objs]
 
@@ -1890,6 +1957,8 @@ def handle_set(state: AppState, c: dict) -> list:
 def dia_handle(item: dict) -> dict | None:
     """Äußeres Ende der Randlinie eines ergänzten Gefäßes (Seitenkoordinaten) samt lokaler Achsenlage
     (diaHandle im JS): {'x', 'y', 'axL'} oder None."""
+    if item.get('rot') and item.get('mirrorLive') is False:     # gedreht/gestürzt: Neuaufbau würde das Gefäß zerstören
+        return None
     v = vessel_refs(item)
     if v['axis'] is None or v['rim'] is None or not (num(item.get('dia'), 0) > 0):
         return None
@@ -2793,7 +2862,8 @@ def order(state: AppState, front: bool) -> None:
 
 def select_all(state: AppState) -> None:
     state.sel = {'ids': [o['id'] for o in state.page()['objs']], 'child': None, 'anchors': [], 'seg': None}
-    set_tool(state, 'select')
+    if state.tool not in XF_TOOLS:
+        set_tool(state, 'select')
 
 
 def set_tool(state: AppState, t: str) -> None:
@@ -2804,7 +2874,13 @@ def set_tool(state: AppState, t: str) -> None:
     state.calib = None
     state.measure = None
     state.msnap = None
-    if t not in ('direct', 'select'):
+    if t in XF_TOOLS:                           # gewähltes Bild/Linie bleibt gewählt
+        state.sel['anchors'] = []
+        state.sel['seg'] = None
+        sc = state.sel_child()
+        if sc and sc['ch'].get('gen'):
+            state.sel['child'] = None
+    elif t not in ('direct', 'select'):
         state.sel['child'] = None
         state.sel['anchors'] = []
         state.sel['seg'] = None

@@ -29,6 +29,7 @@ ZOOM_MIN, ZOOM_MAX = 0.4, 120.0
 TOAST_MS = 3200
 DBL_MS = 350                         # Zeichenstift: zweiter Klick innerhalb dieser Zeit = fertig
 CURSORS = {'select': Qt.CursorShape.ArrowCursor, 'direct': Qt.CursorShape.ArrowCursor,
+           'move': Qt.CursorShape.SizeAllCursor, 'scale': Qt.CursorShape.SizeFDiagCursor,
            'hand': Qt.CursorShape.OpenHandCursor, 'text': Qt.CursorShape.IBeamCursor}
 DRAW_TOOLS = ('pen', 'free', 'line', 'rect', 'ellipse')
 ROLE_TITLE = N_('Bild importieren')
@@ -432,7 +433,7 @@ class Canvas(QWidget):
                     p.drawPolygon(QPolygonF([QPointF(x, yb), QPointF(x - 1.8, yb - 3), QPointF(x + 1.8, yb - 3)]))
             p.restore()
         ch = st.sel_child()
-        drawing = st.tool != 'select'
+        drawing = st.tool != 'select' and st.tool not in M.XF_TOOLS
         for o in st.sel_objs():
             b = M.obj_bbox(st, o)
             pad = 1.5 / z
@@ -442,31 +443,34 @@ class Canvas(QWidget):
             else:
                 rect(b)
         so = st.sel_objs()
-        if st.tool == 'select' and not ch and so:      # Auswahlrahmen: Eckgriffe, Drehgriff, Bezugspunkt
+        if (st.tool == 'select' or st.tool in M.XF_TOOLS) and not ch and so:      # Auswahlrahmen: Eckgriffe, Drehgriff, Bezugspunkt
             gb = M.sel_bbox(st, so)
             gp = 1.5 / z
             G2 = {'x0': gb['x0'] - gp, 'y0': gb['y0'] - gp, 'x1': gb['x1'] + gp, 'y1': gb['y1'] + gp}
             if len(so) > 1:
                 rect(G2)
-            for cx, cy in ((G2['x0'], G2['y0']), (G2['x1'], G2['y0']), (G2['x1'], G2['y1']), (G2['x0'], G2['y1'])):
+            corners = ((G2['x0'], G2['y0']), (G2['x1'], G2['y0']), (G2['x1'], G2['y1']), (G2['x0'], G2['y1']))
+            for cx, cy in corners if st.tool in ('select', 'scale') else ():
                 sq(S({'x': cx, 'y': cy}))
-            RH = M.rot_handle_sel(G2, self.px())
-            rh = S(RH)
-            handle(S({'x': RH['x'], 'y': G2['y0']}), rh, 4.5)
-            arc = QPainterPath()
-            arc.arcMoveTo(QRectF(rh.x() - 2.6, rh.y() - 2.6, 5.2, 5.2), 200)
-            arc.arcTo(QRectF(rh.x() - 2.6, rh.y() - 2.6, 5.2, 5.2), 200, -290)
-            p.setPen(QPen(sel, 0.9))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawPath(arc)
-            rp = S(M.ref_point(gb, None, st))
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(sel)
-            p.setOpacity(0.7)
-            p.drawEllipse(rp, 2.2, 2.2)
-            p.setOpacity(1.0)
+            if st.tool in ('select', 'rotate'):
+                RH = M.rot_handle_sel(G2, self.px())
+                rh = S(RH)
+                handle(S({'x': RH['x'], 'y': G2['y0']}), rh, 4.5)
+                arc = QPainterPath()
+                arc.arcMoveTo(QRectF(rh.x() - 2.6, rh.y() - 2.6, 5.2, 5.2), 200)
+                arc.arcTo(QRectF(rh.x() - 2.6, rh.y() - 2.6, 5.2, 5.2), 200, -290)
+                p.setPen(QPen(sel, 0.9))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawPath(arc)
+            if st.tool == 'select':
+                rp = S(M.ref_point(gb, None, st))
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(sel)
+                p.setOpacity(0.7)
+                p.drawEllipse(rp, 2.2, 2.2)
+                p.setOpacity(1.0)
             one = so[0] if len(so) == 1 else None
-            if one and one.get('type') == 'item' and one.get('vprof') and not st.sel.get('child'):
+            if st.tool == 'select' and one and one.get('type') == 'item' and one.get('vprof') and not st.sel.get('child'):
                 dhh = M.dia_handle(one)
                 if dhh:                             # Durchmesser-Griff: orangene Raute mit Links-rechts-Pfeil
                     D, k6, oc = S(dhh), 5.0, QColor(MEASURE_COLOR)
@@ -523,6 +527,15 @@ class Canvas(QWidget):
                         sq(q)
                     rh = M.rot_handle(it, c, self.px())
                     handle(S(rh['base']), S(rh['p']), 4)
+        if st.tool in ('rotate', 'scale'):              # Bezugspunkt der Drehung/Skalierung
+            xt = M.xf_target(st)
+            if xt:
+                C = S((self.drag or {}).get('pv') or xt['pv'])      # während des Ziehens steht er fest
+                p.setPen(QPen(sel, 1.2))
+                p.setBrush(QColor(255, 255, 255, 178))
+                p.drawEllipse(C, 4.0, 4.0)
+                p.drawLine(QPointF(C.x() - 7, C.y()), QPointF(C.x() + 7, C.y()))
+                p.drawLine(QPointF(C.x(), C.y() - 7), QPointF(C.x(), C.y() + 7))
         if st.pen:
             pit = st.obj_by_id(st.pen['item'])
             pp = M.child_by_id(pit, st.pen['path']) if pit else None
@@ -703,6 +716,188 @@ class Canvas(QWidget):
     def _down_hand(self, _p, e):
         self._pan_drag(e)
 
+    # --- Verschieben, Drehen, Skalieren (Griffe der Auswahl und eigene Werkzeuge)
+    def _drag_rotate(self, p, pv, tg, click=None):
+        """Auswahl um pv drehen; click(ev): Klick ohne Ziehen (dragRotate im JS)."""
+        snap, d = M.snapshot_objs(tg['list']), {'moved': False}
+        a0 = math.atan2(p['y'] - pv['y'], p['x'] - pv['x'])
+
+        def move(q, ev):
+            if click and not d['moved'] and M.near(q, p, 3, self.px()):
+                return
+            d['moved'] = True
+            deg = (math.atan2(q['y'] - pv['y'], q['x'] - pv['x']) - a0) * 180 / math.pi
+            deg = M.norm_deg(G.js_round(deg / 15) * 15 if ev.shift else G.js_round(deg * 10) / 10)
+            M.restore_snap(tg['list'], snap)
+            if deg:
+                tg['rot'](deg, pv)
+            self.state.drag_hint = t('Drehen um {deg}°  (⇧ = 15°-Schritte)', deg=M.dec_ui(deg, 1))
+        self._start_drag(move, lambda _q, ev: self.commit() if d['moved'] else click(ev) if click else None)
+        self.drag['pv'] = pv
+
+    def _drag_scale(self, p, pv, tg, f_of, click=None):
+        """Auswahl um pv mit Faktor f_of(q) skalieren; ein einzelner Fund rastet auf übliche Maßstäbe ein (dragScale im JS)."""
+        snap, it, d = M.snapshot_objs(tg['list']), tg['it'], {'moved': False}
+        s0 = M.isc(it) if it else 1
+
+        def move(q, ev):
+            if click and not d['moved'] and M.near(q, p, 3, self.px()):
+                return
+            d['moved'] = True
+            f = max(0.01, f_of(q))
+            if it and not ev.alt:
+                sc = s0 * f
+                for k in M.SCALES:
+                    val = M.parse_scale(k)
+                    if abs(sc / val - 1) < 0.035:
+                        sc = val
+                f = sc / s0
+            M.restore_snap(tg['list'], snap)
+            tg['scale'](f, pv)
+            if it:
+                it['scale'] = M.fmt_scale(s0 * f)
+                self.state.drag_hint = t('Maßstab {s}  (Alt = ohne Einrasten)', s=it['scale'])
+            else:
+                self.state.drag_hint = t('Größe {p} %', p=M.dec_ui(f * 100, 1))
+        self._start_drag(move, lambda _q, ev: self.commit() if d['moved'] else click(ev) if click else None)
+        self.drag['pv'] = pv
+
+    def _drag_objs(self, p):
+        """Ausgewählte Objekte verschieben, mit Einrasten (dragObjs im JS)."""
+        st, d = self.state, {'moved': False}
+        objs = st.sel_objs()
+        if not objs:                                # ⇧-Klick hat das einzige gewählte Objekt abgewählt: nichts ziehen
+            self.update()
+            return
+        orig = [(x, x['x'], x['y']) for x in objs]
+        SM = M.snap_prep(st, objs)
+
+        def move(q, ev):
+            if not d['moved'] and not M.near(q, p, 3, self.px()):
+                d['moved'] = True
+            if not d['moved']:
+                return
+            dd = {'x': q['x'] - p['x'], 'y': q['y'] - p['y']}
+            if st.snap and not ev.alt:
+                dd = M.snap_move(st, SM, dd, self.px())
+            else:
+                st.guides = None
+            for x, x0, y0 in orig:
+                x['x'] = x0 + dd['x']
+                x['y'] = y0 + dd['y']
+
+        def up(_q, _e):
+            st.guides = None
+            if d['moved']:
+                self.commit()
+        self._start_drag(move, up)
+
+    def _drag_child(self, fit_, fch, p):
+        """Einzelnes Teil verschieben; Bilder rasten an der Gefäßachse ein (dragChild im JS)."""
+        st, d = self.state, {'last': p, 'moved': False}
+
+        def move_child(q, ev):
+            if not d['moved'] and not M.near(q, p, 3, self.px()):
+                d['moved'] = True
+            if not d['moved']:
+                return
+            s = M.isc(fit_)
+            dx, dy = (q['x'] - d['last']['x']) / s, (q['y'] - d['last']['y']) / s
+            d['last'] = q
+            if fch.get('t') == 'img':
+                fch['x'] += dx
+                fch['y'] += dy
+                st.guides = None
+                if st.snap and not (ev is not None and ev.alt):     # Bildmitte rastet an der Gefäßachse ein (Alt = frei)
+                    vv = M.vessel_refs(fit_)
+                    if vv['axis'] is not None:
+                        cx_p = M.to_page(fit_, {'x': fch['x'] + fch['w'] / 2, 'y': 0})['x']
+                        err = vv['axis'] - cx_p
+                        if abs(err) <= 7 * self.px():
+                            fch['x'] += err / s
+                            b_i = M.item_bbox(fit_, False)
+                            st.guides = [{'x': vv['axis'], 'a': b_i['y0'], 'b': b_i['y1']}]
+            else:
+                for a in fch['pts']:
+                    a['x'] += dx
+                    a['y'] += dy
+
+        def up_child(_q, _ev):
+            st.guides = None
+            if d['moved']:
+                self.commit(True)
+        self._start_drag(move_child, up_child)
+
+    def _xf_click(self, p, e):
+        """Klick ohne Ziehen: Objekt wählen, mit ⇧/Strg zur Auswahl hinzufügen bzw. abwählen (xfClick im JS)."""
+        st = self.state
+        o = M.hit_object(st, p, self.px())
+        if not o:
+            return
+        ids = list(st.sel['ids'])
+        if e.shift or e.ctrl:
+            if o['id'] in ids:
+                ids.remove(o['id'])
+            else:
+                ids.append(o['id'])
+        elif o['id'] in ids:
+            return
+        else:
+            ids = [o['id']]
+        st.sel = {'ids': ids, 'child': None, 'anchors': [], 'seg': None}
+
+    def _xf_grab(self, p):
+        """Ziel der Werkzeuge; ohne Auswahl das Objekt unter dem Zeiger (xfGrab im JS)."""
+        st = self.state
+        fresh = not st.sel_objs()
+        if fresh:
+            o = M.hit_object(st, p, self.px())
+            if o:
+                st.sel = {'ids': [o['id']], 'child': None, 'anchors': [], 'seg': None}
+        tg = M.xf_target(st)
+        if not tg:
+            self._toast(t(M.NEED_OBJ))
+            return None
+        # eben erst gewählt: ⇧-Klick wählt nicht gleich wieder ab
+        tg['click'] = lambda ev: None if fresh else self._xf_click(p, ev)
+        return tg
+
+    def _down_move(self, p, e):
+        if e.shift or e.ctrl:
+            return self._xf_click(p, e)
+        self._xf_click(p, e)                        # ein anderes Objekt gegriffen: dieses verschieben; ins Leere: die Auswahl
+        tg = self._xf_grab(p)
+        if not tg:
+            return
+        if tg['sc']:
+            self._drag_child(tg['sc']['item'], tg['sc']['ch'], p)
+        else:
+            self._drag_objs(p)
+
+    def _down_rotate(self, p, _e):
+        tg = self._xf_grab(p)
+        if tg:
+            self._drag_rotate(p, tg['pv'], tg, tg['click'])
+
+    def _down_scale(self, p, _e):
+        tg = self._xf_grab(p)
+        if not tg:
+            return
+        click = tg['click']
+        if not tg['sc']:                            # Ecke gegriffen: die gegenüberliegende bleibt stehen
+            b, pd = M.sel_bbox(self.state, tg['list']), 1.5 * self.px()
+            for cx, cy, ox, oy in ((b['x0'] - pd, b['y0'] - pd, 'x1', 'y1'), (b['x1'] + pd, b['y0'] - pd, 'x0', 'y1'),
+                                   (b['x1'] + pd, b['y1'] + pd, 'x0', 'y0'), (b['x0'] - pd, b['y1'] + pd, 'x1', 'y0')):
+                if M.near(p, {'x': cx, 'y': cy}, 8, self.px()):
+                    opp = {'x': b[ox], 'y': b[oy]}
+                    d0 = math.hypot(cx - opp['x'], cy - opp['y']) or 1
+                    return self._drag_scale(p, opp, tg, lambda q: _hyp(q, opp) / d0, click)
+        # sonst vom Bezugspunkt weg = größer, darauf zu = kleiner
+        pv = tg['pv']
+        r0 = _hyp(p, pv)
+        base = max(r0, 40 * self.px())
+        self._drag_scale(p, pv, tg, lambda q: 1 + (_hyp(q, pv) - r0) / base, click)
+
     # --- Auswahl
     def _down_select(self, p, e):
         st, px = self.state, self.px()
@@ -730,45 +925,14 @@ class Canvas(QWidget):
             pd = 1.5 * px
             b = {'x0': gb0['x0'] - pd, 'y0': gb0['y0'] - pd, 'x1': gb0['x1'] + pd, 'y1': gb0['y1'] + pd}
             if M.near(p, M.rot_handle_sel(b, px), 8, px):
-                pvr = M.ref_point(gb0, 4)
-                snap_r = M.snapshot_objs(so)
-                a0 = math.atan2(p['y'] - pvr['y'], p['x'] - pvr['x'])
-
-                def move_rot(q, ev):
-                    deg = (math.atan2(q['y'] - pvr['y'], q['x'] - pvr['x']) - a0) * 180 / math.pi
-                    deg = G.js_round(deg / 15) * 15 if ev.shift else G.js_round(deg * 10) / 10
-                    M.restore_snap(so, snap_r)
-                    for o in so:
-                        M.rotate_obj(o, deg, pvr)
-                    self.state.drag_hint = t('Drehen um {deg}°  (⇧ = 15°-Schritte)', deg=M.dec_ui(M.norm_deg(deg), 1))
-                return self._start_drag(move_rot, lambda _q, _e: self.commit())
+                return self._drag_rotate(p, M.ref_point(gb0, 4), M.xf_target(st))
             cs = ((b['x0'], b['y0'], gb0['x1'], gb0['y1']), (b['x1'], b['y0'], gb0['x0'], gb0['y1']),
                   (b['x1'], b['y1'], gb0['x0'], gb0['y0']), (b['x0'], b['y1'], gb0['x1'], gb0['y0']))
             for c in cs:
                 if M.near(p, {'x': c[0], 'y': c[1]}, 8, px):
                     opp = {'x': c[2], 'y': c[3]}
-                    snap_s = M.snapshot_objs(so)
                     d0 = math.hypot(c[0] - opp['x'], c[1] - opp['y']) or 1
-                    s0 = M.isc(it) if it else 1
-
-                    def move(q, ev, opp=opp, snap_s=snap_s, d0=d0, s0=s0):
-                        f = max(0.01, _hyp(q, opp) / d0)
-                        if it and not ev.alt:
-                            sc = s0 * f
-                            for k in M.SCALES:
-                                val = M.parse_scale(k)
-                                if abs(sc / val - 1) < 0.035:
-                                    sc = val
-                            f = sc / s0
-                        M.restore_snap(so, snap_s)
-                        for o in so:
-                            M.scale_obj(o, f, opp)
-                        if it:
-                            it['scale'] = M.fmt_scale(s0 * f)
-                            self.state.drag_hint = t('Maßstab {s}  (Alt = ohne Einrasten)', s=it['scale'])
-                        else:
-                            self.state.drag_hint = t('Größe {p} %', p=M.dec_ui(f * 100, 1))
-                    return self._start_drag(move, lambda _q, _e: self.commit())
+                    return self._drag_scale(p, opp, M.xf_target(st), lambda q: _hyp(q, opp) / d0)
         # 2a) senkrechte Trennlinien
         LV = M.layout(pg)
         for li, lv in enumerate(LV):
@@ -825,32 +989,7 @@ class Canvas(QWidget):
                     d['moved'] = True
                 return self._start_drag(move_label, lambda _q, _e: self.commit() if d['moved'] else None)
 
-            objs = st.sel_objs()
-            if not objs:                            # ⇧-Klick hat das einzige gewählte Objekt abgewählt: nichts ziehen
-                self.update()
-                return
-            orig =[(x, x['x'], x['y']) for x in objs]
-            SM = M.snap_prep(st, objs)
-
-            def move_objs(q, ev):
-                if not d['moved'] and not M.near(q, p, 3, self.px()):
-                    d['moved'] = True
-                if not d['moved']:
-                    return
-                dd = {'x': q['x'] - p['x'], 'y': q['y'] - p['y']}
-                if st.snap and not ev.alt:
-                    dd = M.snap_move(st, SM, dd, self.px())
-                else:
-                    st.guides = None
-                for x, x0, y0 in orig:
-                    x['x'] = x0 + dd['x']
-                    x['y'] = y0 + dd['y']
-
-            def up_objs(_q, _e):
-                st.guides = None
-                if d['moved']:
-                    self.commit()
-            return self._start_drag(move_objs, up_objs)
+            return self._drag_objs(p)
         # 4) Rahmenauswahl (⇧/Strg = ergänzen)
         if not e.shift and not e.ctrl:
             st.sel = M.empty_sel()
@@ -900,7 +1039,8 @@ class Canvas(QWidget):
                 return
             child = {'item': w['id'], 'id': w['ch']} if o.get('type') == 'item' and w.get('ch') else None
             st.sel = {'ids': [w['id']], 'child': child, 'anchors': [], 'seg': None}
-            if st.tool not in ('select', 'direct'):
+            wc = st.sel_child()
+            if st.tool not in ('select', 'direct') + (() if wc and wc['ch'].get('gen') else M.XF_TOOLS):
                 M.set_tool(st, 'select')
             b = M.obj_bbox(st, o)
             v = self.view
@@ -1120,35 +1260,7 @@ class Canvas(QWidget):
         elif not e.shift:
             st.sel['anchors'] = []
 
-        def move_child(q, ev):
-            if not d['moved'] and not M.near(q, p, 3, self.px()):
-                d['moved'] = True
-            if not d['moved']:
-                return
-            s = M.isc(fit_)
-            dx, dy = (q['x'] - d['last']['x']) / s, (q['y'] - d['last']['y']) / s
-            d['last'] = q
-            if fch.get('t') == 'img':
-                fch['x'] += dx
-                fch['y'] += dy
-                st.guides = None
-                if st.snap and not (ev is not None and ev.alt):     # Bildmitte rastet an der Gefäßachse ein (Alt = frei)
-                    vv = M.vessel_refs(fit_)
-                    if vv['axis'] is not None:
-                        cx_p = M.to_page(fit_, {'x': fch['x'] + fch['w'] / 2, 'y': 0})['x']
-                        err = vv['axis'] - cx_p
-                        if abs(err) <= 7 * self.px():
-                            fch['x'] += err / s
-                            b_i = M.item_bbox(fit_, False)
-                            st.guides = [{'x': vv['axis'], 'a': b_i['y0'], 'b': b_i['y1']}]
-            else:
-                for a in fch['pts']:
-                    a['x'] += dx
-                    a['y'] += dy
-        def up_child(q, ev):
-            st.guides = None
-            done(True)(q, ev)
-        self._start_drag(move_child, up_child)
+        self._drag_child(fit_, fch, p)
 
     def _dbl_direct(self, p, _e):
         st, px = self.state, self.px()
@@ -1617,7 +1729,7 @@ class Canvas(QWidget):
         dy = -d if key == K.Key_Up else d if key == K.Key_Down else 0
         st = self.state
         sc = st.sel_child()
-        if sc and st.tool == 'direct':
+        if sc and (st.tool == 'direct' or (st.tool in M.XF_TOOLS and not sc['ch'].get('gen'))):
             s, c = M.isc(sc['item']), sc['ch']
             if c.get('t') == 'img':
                 c['x'] += dx / s

@@ -326,7 +326,7 @@
     } else a += ' stroke="none"';
     if (c.clipX) {          // über die Symmetrieachse hinausragender Teil (z. B. Boden) wird ausgeblendet
       var cid = 'cx' + c.id, X = r3(c.clipX.x), BIG = 100000;
-      return '<clipPath id="' + cid + '"><rect x="' + (c.clipX.side === 'right' ? X : -BIG) + '" y="' + (-BIG) + '" width="' + (c.clipX.side === 'right' ? BIG : X + BIG) + '" height="' + 2 * BIG + '"/></clipPath><path' + a + op(c) + ' clip-path="url(#' + cid + ')"/>';
+      return '<clipPath id="' + cid + '"><rect x="' + (c.clipX.side === 'right' ? X : -BIG) + '" y="' + (-BIG) + '" width="' + (c.clipX.side === 'right' ? BIG : X + BIG) + '" height="' + 2 * BIG + '"' + (c.clipX.rot ? ' transform="rotate(' + r3(c.clipX.rot) + ' ' + X + ' ' + r3(c.clipX.y || 0) + ')"' : '') + '/></clipPath><path' + a + op(c) + ' clip-path="url(#' + cid + ')"/>';
     }
     return '<path' + a + op(c) + '/>';
   }
@@ -501,19 +501,20 @@
     selObjs().forEach(function (o) {
       var b = objBBox(o), pad = 1.5 * u;
       b = { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad };
-      var drawing = S.tool !== 'select';
+      var drawing = S.tool !== 'select' && !XF[S.tool];
       m += rect(b, drawing || ch ? 'stroke-dasharray="' + 3 * u + ' ' + 3 * u + '" opacity=".6"' : '');
     });
-    if (S.tool === 'select' && !ch && selObjs().length) {
+    if ((S.tool === 'select' || XF[S.tool]) && !ch && selObjs().length) {
       var gb = selBBox(), gp = 1.5 * u, G2 = { x0: gb.x0 - gp, y0: gb.y0 - gp, x1: gb.x1 + gp, y1: gb.y1 + gp };
       if (selObjs().length > 1) m += rect(G2);
-      [[G2.x0, G2.y0], [G2.x1, G2.y0], [G2.x1, G2.y1], [G2.x0, G2.y1]].forEach(function (c) { m += sq({ x: c[0], y: c[1] }); });
+      if (S.tool === 'select' || S.tool === 'scale') [[G2.x0, G2.y0], [G2.x1, G2.y0], [G2.x1, G2.y1], [G2.x0, G2.y1]].forEach(function (c) { m += sq({ x: c[0], y: c[1] }); });
       var RH = rotHandleSel(G2);
-      m += '<line x1="' + RH.x + '" y1="' + G2.y0 + '" x2="' + RH.x + '" y2="' + RH.y + '" stroke="' + SEL + '" stroke-width="' + u + '"/><circle cx="' + RH.x + '" cy="' + RH.y + '" r="' + 4.5 * u + '" fill="#fff" stroke="' + SEL + '" stroke-width="' + u + '"/>' +
+      if (S.tool === 'select' || S.tool === 'rotate') m += '<line x1="' + RH.x + '" y1="' + G2.y0 + '" x2="' + RH.x + '" y2="' + RH.y + '" stroke="' + SEL + '" stroke-width="' + u + '"/><circle cx="' + RH.x + '" cy="' + RH.y + '" r="' + 4.5 * u + '" fill="#fff" stroke="' + SEL + '" stroke-width="' + u + '"/>' +
         '<path d="M' + (RH.x - 2.4 * u) + ' ' + (RH.y + 0.8 * u) + 'a2.6 2.6 0 1 1 1.2 1.6" fill="none" stroke="' + SEL + '" stroke-width="' + 0.9 * u + '"/>';
-      var rp = refPoint(gb); m += '<circle cx="' + rp.x + '" cy="' + rp.y + '" r="' + 2.2 * u + '" fill="' + SEL + '" opacity=".7"/>';
+      var rp = refPoint(gb);
+      if (S.tool === 'select') m += '<circle cx="' + rp.x + '" cy="' + rp.y + '" r="' + 2.2 * u + '" fill="' + SEL + '" opacity=".7"/>';
       var one = selObjs().length === 1 ? selObjs()[0] : null;
-      if (one && one.type === 'item' && one.vprof && !S.sel.child) {
+      if (S.tool === 'select' && one && one.type === 'item' && one.vprof && !S.sel.child) {
         var dhh = diaHandle(one);
         if (dhh) {
           var k6 = 5 * u;
@@ -549,6 +550,11 @@
           m += '<line x1="' + rh.base.x + '" y1="' + rh.base.y + '" x2="' + rh.p.x + '" y2="' + rh.p.y + '" stroke="' + SEL + '" stroke-width="' + u + '"/><circle cx="' + rh.p.x + '" cy="' + rh.p.y + '" r="' + 4 * u + '" fill="#fff" stroke="' + SEL + '" stroke-width="' + u + '"/>';
         }
       }
+    }
+    if (S.tool === 'rotate' || S.tool === 'scale') {          // Bezugspunkt, um den gedreht bzw. skaliert wird
+      var xt = xfTarget(), k7 = 7 * u;
+      if (xt && S.drag && S.drag.pv) xt.pv = S.drag.pv;          // während des Ziehens steht er fest
+      if (xt) m += '<circle cx="' + xt.pv.x + '" cy="' + xt.pv.y + '" r="' + 4 * u + '" fill="#fff" fill-opacity=".7" stroke="' + SEL + '" stroke-width="' + 1.2 * u + '"/><path d="M' + (xt.pv.x - k7) + ' ' + xt.pv.y + 'h' + 2 * k7 + 'M' + xt.pv.x + ' ' + (xt.pv.y - k7) + 'v' + 2 * k7 + '" stroke="' + SEL + '" stroke-width="' + 1.2 * u + '"/>';
     }
     if (S.pen) {
       var pit = objById(S.pen.item), pp = pit && childById(pit, S.pen.path);
@@ -617,6 +623,9 @@
   var HINTS = {
     select: N_('Auswahl: Fund ziehen (rastet ein; Alt = frei, S = Einrasten aus) · Ecke ziehen = Maßstab ändern · Trennlinie ziehen = Sektor ändern'),
     direct: N_('Direktauswahl: Punkte/Griffe ziehen · Segment ziehen = biegen, anklicken = wählen · Rahmen = Punkte wählen · Alt+Punkt = Griffe neu · Doppelklick = Punkt einfügen / Ecke↔Kurve · Entf = löschen'),
+    move: N_('Verschieben: Objekt ziehen – oder irgendwo ziehen, um die Auswahl zu verschieben (Alt = ohne Einrasten) · ⇧/Strg+Klick = Auswahl ergänzen'),
+    rotate: N_('Drehen: irgendwo ziehen dreht die Auswahl um den Bezugspunkt (⇧ = 15°-Schritte) · Klick = anderes Objekt wählen'),
+    scale: N_('Skalieren: vom Bezugspunkt weg ziehen = vergrößern, darauf zu = verkleinern · Ecke ziehen = Gegenecke bleibt stehen · Klick = anderes Objekt wählen'),
     erase: N_('Radieren: Rahmen über Linien ziehen = Teil darin entfernen · Klick auf eine Linie = dort teilen (Schere) · Alt+Klick = Segment entfernen'),
     measure: N_('Messen: Linie anklicken = ihre Länge · Ziehen = Abstand · rastet an Punkten, Schnittpunkten und Linien ein (Alt = frei, ⇧ = 45°)'),
     pen: N_('Zeichenstift: Klick = Ecke · Ziehen = Kurve · ⌫ = letzter Punkt · Enter/Doppelklick = fertig · Startpunkt = schließen · Linienende = fortsetzen/verbinden · auf Linie = Punkt +, auf Punkt = Punkt −'),
@@ -735,7 +744,7 @@
     var w = S.warnings[S.warnIdx % S.warnings.length]; S.warnIdx++;
     var o = objById(w.id); if (!o) return checkBoundaries();
     S.sel = { ids: [w.id], child: o.type === 'item' && w.ch ? { item: w.id, id: w.ch } : null, anchors: [] };
-    if (S.tool !== 'select' && S.tool !== 'direct') setTool('select');
+    if (S.tool !== 'select' && S.tool !== 'direct' && (!XF[S.tool] || (selChild() && selChild().ch.gen))) setTool('select');
     var b = objBBox(o), r = svg.getBoundingClientRect();
     if (b.x1 < S.view.x || b.y1 < S.view.y || b.x0 > S.view.x + r.width / S.view.z || b.y0 > S.view.y + r.height / S.view.z) zoomTo(b);
     toast(warnLabel(w) + (S.warnings.length > 1 ? '  (' + ((S.warnIdx - 1) % S.warnings.length + 1) + '/' + S.warnings.length + ')' : ''));
@@ -1123,13 +1132,24 @@
     if (o.type === 'item') {
       var lp = toLocal(o, pv), f = function (x, y) { return { x: lp.x + (x - lp.x) * co - (y - lp.y) * si, y: lp.y + (x - lp.x) * si + (y - lp.y) * co }; };
       o.ch.forEach(function (c) {
-        if (c.t === 'path') return G.mapPath(c, f);
+        if (c.t === 'path') {
+          G.mapPath(c, f);
+          if (c.clipX) { var q = f(c.clipX.x, c.clipX.y || 0); c.clipX = { x: q.x, y: q.y, rot: normDeg((c.clipX.rot || 0) + deg), side: c.clipX.side }; }          // Schnittkante an der Achse dreht mit
+          return;
+        }
         var n = f(c.x + c.w / 2, c.y + c.h / 2); c.x = n.x - c.w / 2; c.y = n.y - c.h / 2; c.rot = normDeg((c.rot || 0) + deg);
       });
       o.rot = normDeg((o.rot || 0) + deg);
+      freezeVessel(o);
     } else {
       var dx = o.x - pv.x, dy = o.y - pv.y; o.x = pv.x + dx * co - dy * si; o.y = pv.y + dx * si + dy * co; o.rot = normDeg((o.rot || 0) + deg);
     }
+  }
+  /* Gedrehtes/gestürztes Gefäß: ein Neuaufbau würde Achse und Rand wieder gerade setzen -> Spiegelung aus, Signatur auffrischen */
+  function freezeVessel(o) {
+    if (!o.vprof) return;
+    o.mirrorLive = false;
+    var prof = childById(o, o.vprof); if (prof) o.vsig = vesselSig(o, prof);
   }
   function scaleObj(o, f, pv) {
     o.x = pv.x + (o.x - pv.x) * f; o.y = pv.y + (o.y - pv.y) * f;
@@ -1140,12 +1160,17 @@
     if (o.type === 'item') {
       var lp = toLocal(o, pv), f = vert ? function (x, y) { return { x: x, y: 2 * lp.y - y }; } : function (x, y) { return { x: 2 * lp.x - x, y: y }; };
       o.ch.forEach(function (c) {
-        if (c.t === 'path') return G.mapPath(c, f);
+        if (c.t === 'path') {
+          G.mapPath(c, f);
+          if (c.clipX) { var q = f(c.clipX.x, c.clipX.y || 0), sd = c.clipX.side; c.clipX = { x: q.x, y: q.y, rot: normDeg(-(c.clipX.rot || 0)), side: vert ? sd : sd === 'right' ? 'left' : 'right' }; }
+          return;
+        }
         var n = f(c.x + c.w / 2, c.y + c.h / 2); c.x = n.x - c.w / 2; c.y = n.y - c.h / 2;
         c.flip = !c.flip; c.rot = normDeg(vert ? 180 - (c.rot || 0) : -(c.rot || 0));
       });
       o.rot = normDeg(vert ? 180 - (o.rot || 0) : -(o.rot || 0));
-      if (o.vprof && !vert) o.profRight = !o.profRight;          // damit syncVessels die gespiegelte Seite korrekt neu aufbaut
+      if (vert) freezeVessel(o);
+      else if (o.vprof) o.profRight = !o.profRight;          // damit syncVessels die gespiegelte Seite korrekt neu aufbaut
     } else if (vert) o.y = 2 * pv.y - o.y; else o.x = 2 * pv.x - o.x;
   }
   function rotateSel(deg, pv) { var so = selObjs(), b = selBBox(so); if (!b) return; pv = pv || refPoint(b); so.forEach(function (o) { rotateObj(o, deg, pv); }); commit(); }
@@ -1154,8 +1179,132 @@
   function snapshot(objs) { return objs.map(function (o) { return clone(o); }); }
   function restoreSnap(objs, snap) { objs.forEach(function (o, i) { Object.keys(o).forEach(function (k) { delete o[k]; }); Object.assign(o, clone(snap[i])); }); }
   function rotHandleSel(b) { return { x: (b.x0 + b.x1) / 2, y: b.y0 - 1.5 * px() - 22 * px() }; }
+  /* ---------- Verschieben, Drehen, Skalieren (Griffe der Auswahl und eigene Werkzeuge) ---------- */
+  var XF = { move: 1, rotate: 1, scale: 1 };
+  function rotateChild(it, c, deg, pv) {
+    var a = deg * Math.PI / 180, co = Math.cos(a), si = Math.sin(a), lp = toLocal(it, pv), f = function (x, y) { return { x: lp.x + (x - lp.x) * co - (y - lp.y) * si, y: lp.y + (x - lp.x) * si + (y - lp.y) * co }; };
+    if (c.t === 'path') return G.mapPath(c, f);
+    var n = f(c.x + c.w / 2, c.y + c.h / 2); c.x = n.x - c.w / 2; c.y = n.y - c.h / 2; c.rot = normDeg((c.rot || 0) + deg);
+  }
+  function scaleChild(it, c, k, pv) {
+    var lp = toLocal(it, pv), f = function (x, y) { return { x: lp.x + (x - lp.x) * k, y: lp.y + (y - lp.y) * k }; };
+    if (c.t === 'path') return G.mapPath(c, f);
+    var n = f(c.x, c.y); c.x = n.x; c.y = n.y; c.w *= k; c.h *= k;
+  }
+  /* Worauf die Werkzeuge wirken: gewähltes Teil (Bild, Linie), sonst alle ausgewählten Objekte */
+  function xfTarget() {
+    var sc = selChild(), so = selObjs();
+    if (sc && !sc.ch.gen) {
+      var cb = childBBox(sc.ch);
+      return { sc: sc, it: null, list: [sc.ch], pv: toPage(sc.item, { x: (cb.x0 + cb.x1) / 2, y: (cb.y0 + cb.y1) / 2 }),
+        rot: function (deg, pv) { rotateChild(sc.item, sc.ch, deg, pv); }, scale: function (f, pv) { scaleChild(sc.item, sc.ch, f, pv); } };
+    }
+    if (!so.length) return null;
+    return { sc: null, it: selItem(), list: so, pv: refPoint(selBBox(so)),
+      rot: function (deg, pv) { so.forEach(function (o) { rotateObj(o, deg, pv); }); }, scale: function (f, pv) { so.forEach(function (o) { scaleObj(o, f, pv); }); } };
+  }
+  /* click: Klick ohne Ziehen */
+  function dragRotate(p, pv, tg, click) {
+    var snap = snapshot(tg.list), a0 = Math.atan2(p.y - pv.y, p.x - pv.x), moved = false;
+    startDrag(function (q, ev) {
+      if (click && !moved && near(q, p, 3)) return; moved = true;
+      var deg = (Math.atan2(q.y - pv.y, q.x - pv.x) - a0) * 180 / Math.PI;
+      deg = normDeg(ev.shiftKey ? Math.round(deg / 15) * 15 : Math.round(deg * 10) / 10);
+      restoreSnap(tg.list, snap); if (deg) tg.rot(deg, pv);
+      S.dragHint = t('Drehen um {deg}°  (⇧ = 15°-Schritte)', { deg: decUI(deg, 1) });
+    }, function (q, ev) { if (moved) commit(); else if (click) click(ev); });
+    S.drag.pv = pv;
+  }
+  function dragScale(p, pv, tg, fOf, click) {
+    var snap = snapshot(tg.list), it = tg.it, s0 = it ? isc(it) : 1, moved = false;
+    startDrag(function (q, ev) {
+      if (click && !moved && near(q, p, 3)) return; moved = true;
+      var f = Math.max(0.01, fOf(q));
+      if (it && !ev.altKey) { var s = s0 * f; for (var k = 0; k < SCALES.length; k++) { var v = parseScale(SCALES[k]); if (Math.abs(s / v - 1) < 0.035) s = v; } f = s / s0; }
+      restoreSnap(tg.list, snap); tg.scale(f, pv);
+      if (it) { it.scale = fmtScale(s0 * f); S.dragHint = t('Maßstab {s}  (Alt = ohne Einrasten)', { s: it.scale }); }
+      else S.dragHint = t('Größe {p} %', { p: decUI(f * 100, 1) });
+    }, function (q, ev) { if (moved) commit(); else if (click) click(ev); });
+    S.drag.pv = pv;
+  }
+  function dragObjs(p) {
+    var orig = selObjs().map(function (x) { return { o: x, x: x.x, y: x.y }; }), SM = snapPrep(selObjs()), moved = false;
+    startDrag(function (q, ev) {
+      if (!moved && !near(q, p, 3)) moved = true;
+      if (!moved) return;
+      var d = { x: q.x - p.x, y: q.y - p.y };
+      if (S.snap && !ev.altKey) d = snapMove(SM, d); else S.guides = null;
+      orig.forEach(function (r) { r.o.x = r.x + d.x; r.o.y = r.y + d.y; });
+    }, function () { S.guides = null; if (moved) commit(); });
+  }
+  function dragChild(found, p) {
+    var last = p, moved = false;
+    startDrag(function (q, ev) {
+      if (!moved && !near(q, p, 3)) moved = true;
+      if (!moved) return;
+      var s = isc(found.item), dx = (q.x - last.x) / s, dy = (q.y - last.y) / s; last = q;
+      if (found.ch.t === 'img') {
+        found.ch.x += dx; found.ch.y += dy;
+        S.guides = null;
+        if (S.snap && !ev.altKey) {
+          var vv = vesselRefs(found.item);
+          if (vv.axis != null) {
+            var cxP = toPage(found.item, { x: found.ch.x + found.ch.w / 2, y: 0 }).x, err = vv.axis - cxP;
+            if (Math.abs(err) <= 7 * px()) {
+              found.ch.x += err / s;
+              var bI = itemBBox(found.item, false);
+              S.guides = [{ x: vv.axis, a: bI.y0, b: bI.y1 }];
+            }
+          }
+        }
+      } else found.ch.pts.forEach(function (pt) { pt.x += dx; pt.y += dy; });
+    }, function () { S.guides = null; if (moved) commit(true); });
+  }
+  function xfClick(p, e) {          // Klick ohne Ziehen: Objekt wählen, mit ⇧/Strg zur Auswahl hinzufügen bzw. abwählen
+    var o = hitObject(p), add = e.shiftKey || e.ctrlKey || e.metaKey; if (!o) return;
+    var ix = S.sel.ids.indexOf(o.id), ids = S.sel.ids.slice();
+    if (add) { if (ix >= 0) ids.splice(ix, 1); else ids.push(o.id); }
+    else if (ix >= 0) return;
+    else ids = [o.id];
+    S.sel = { ids: ids, child: null, anchors: [] };
+  }
+  /* Ohne Auswahl wird das Objekt unter dem Zeiger genommen */
+  function xfGrab(p) {
+    var fresh = !selObjs().length;
+    if (fresh) { var o = hitObject(p); if (o) S.sel = { ids: [o.id], child: null, anchors: [] }; }
+    var tg = xfTarget(); if (!tg) toast(t('Bitte zuerst ein Objekt anklicken.'));
+    else tg.click = function (ev) { if (!fresh) xfClick(p, ev); };          // eben erst gewählt: ⇧-Klick wählt nicht gleich wieder ab
+    return tg;
+  }
+  tools.move = {
+    down: function (p, e) {
+      if (e.shiftKey || e.ctrlKey || e.metaKey) return xfClick(p, e);
+      xfClick(p, e);          // ein anderes Objekt gegriffen: dieses verschieben; ins Leere: die Auswahl
+      var tg = xfGrab(p); if (!tg) return;
+      if (tg.sc) dragChild({ item: tg.sc.item, ch: tg.sc.ch }, p); else dragObjs(p);
+    }
+  };
+  tools.rotate = { down: function (p) { var tg = xfGrab(p); if (tg) dragRotate(p, tg.pv, tg, tg.click); } };
+  tools.scale = {
+    down: function (p) {
+      var tg = xfGrab(p); if (!tg) return;
+      var click = tg.click;
+      if (!tg.sc) {          // Ecke gegriffen: die gegenüberliegende bleibt stehen
+        var b = selBBox(tg.list), pd = 1.5 * px();
+        for (var i = 0; i < 4; i++) {
+          var l = i === 0 || i === 3, o = i < 2, c = { x: l ? b.x0 - pd : b.x1 + pd, y: o ? b.y0 - pd : b.y1 + pd };
+          if (near(p, c, 8)) return (function (opp) { var d0 = Math.hypot(c.x - opp.x, c.y - opp.y) || 1; dragScale(p, opp, tg, function (q) { return Math.hypot(q.x - opp.x, q.y - opp.y) / d0; }, click); })({ x: l ? b.x1 : b.x0, y: o ? b.y1 : b.y0 });
+        }
+      }
+      // sonst vom Bezugspunkt weg = größer, darauf zu = kleiner
+      var pv = tg.pv, r0 = Math.hypot(p.x - pv.x, p.y - pv.y), base = Math.max(r0, 40 * px());
+      dragScale(p, pv, tg, function (q) { return 1 + (Math.hypot(q.x - pv.x, q.y - pv.y) - r0) / base; }, click);
+    }
+  };
+
   /* Äußeres Ende der Randlinie eines ergänzten Gefäßes (Seitenkoordinaten) samt lokaler Achsenlage */
   function diaHandle(it) {
+    if (it.rot && it.mirrorLive === false) return null;          // gedreht/gestürzt: Neuaufbau würde das Gefäß zerstören
     var v = vesselRefs(it);
     if (v.axis == null || v.rim == null || !(num(it.dia, 0) > 0)) return null;
     var r = it.dia * 5 * isc(it), x = it.profRight ? v.axis - r : v.axis + r;
@@ -1181,24 +1330,12 @@
       if (so.length && !S.sel.child) {
         var gb0 = selBBox(so), pd = 1.5 * px(), b = { x0: gb0.x0 - pd, y0: gb0.y0 - pd, x1: gb0.x1 + pd, y1: gb0.y1 + pd };
         if (near(p, rotHandleSel(b), 8)) {
-          var pvr = refPoint(gb0, 4), snapR = snapshot(so), a0 = Math.atan2(p.y - pvr.y, p.x - pvr.x);
-          return startDrag(function (q, ev) {
-            var deg = (Math.atan2(q.y - pvr.y, q.x - pvr.x) - a0) * 180 / Math.PI;
-            deg = ev.shiftKey ? Math.round(deg / 15) * 15 : Math.round(deg * 10) / 10;
-            restoreSnap(so, snapR); so.forEach(function (o) { rotateObj(o, deg, pvr); });
-            S.dragHint = t('Drehen um {deg}°  (⇧ = 15°-Schritte)', { deg: decUI(normDeg(deg), 1) });
-          }, function () { commit(); });
+          return dragRotate(p, refPoint(gb0, 4), xfTarget());
         }
         var cs = [[b.x0, b.y0, gb0.x1, gb0.y1], [b.x1, b.y0, gb0.x0, gb0.y1], [b.x1, b.y1, gb0.x0, gb0.y0], [b.x0, b.y1, gb0.x1, gb0.y0]];
         for (var i = 0; i < 4; i++) if (near(p, { x: cs[i][0], y: cs[i][1] }, 8)) {
-          var opp = { x: cs[i][2], y: cs[i][3] }, snapS = snapshot(so), d0 = Math.hypot(cs[i][0] - opp.x, cs[i][1] - opp.y) || 1, s0 = it ? isc(it) : 1;
-          return startDrag(function (q, ev) {
-            var f = Math.max(0.01, Math.hypot(q.x - opp.x, q.y - opp.y) / d0);
-            if (it && !ev.altKey) { var s = s0 * f; for (var k = 0; k < SCALES.length; k++) { var v = parseScale(SCALES[k]); if (Math.abs(s / v - 1) < 0.035) s = v; } f = s / s0; }
-            restoreSnap(so, snapS); so.forEach(function (o) { scaleObj(o, f, opp); });
-            if (it) { it.scale = fmtScale(s0 * f); S.dragHint = t('Maßstab {s}  (Alt = ohne Einrasten)', { s: it.scale }); }
-            else S.dragHint = t('Größe {p} %', { p: decUI(f * 100, 1) });
-          }, function () { commit(); });
+          var opp = { x: cs[i][2], y: cs[i][3] }, d0 = Math.hypot(cs[i][0] - opp.x, cs[i][1] - opp.y) || 1;
+          return dragScale(p, opp, xfTarget(), function (q) { return Math.hypot(q.x - opp.x, q.y - opp.y) / d0; });
         }
       }
       // 2a) senkrechte Trennlinien
@@ -1223,19 +1360,12 @@
         if (e.shiftKey || e.ctrlKey || e.metaKey) { var ix = S.sel.ids.indexOf(o.id); if (ix >= 0) { S.sel.ids.splice(ix, 1); S.sel.child = null; render(); return; } S.sel.ids.push(o.id); }
         else if (S.sel.ids.indexOf(o.id) < 0) S.sel.ids = [o.id];
         S.sel.child = null; S.sel.anchors = [];
-        var last = p, moved = false;
         if (onLabel) {
+          var last = p, moved = false;
           o.label = o.label || { dx: 0, dy: 0 };
           return startDrag(function (q) { o.label.dx += q.x - last.x; o.label.dy += q.y - last.y; last = q; moved = true; }, function () { if (moved) commit(); });
         }
-        var orig = selObjs().map(function (x) { return { o: x, x: x.x, y: x.y }; }), SM = snapPrep(selObjs());
-        return startDrag(function (q, ev) {
-          if (!moved && !near(q, p, 3)) moved = true;
-          if (!moved) return;
-          var d = { x: q.x - p.x, y: q.y - p.y };
-          if (S.snap && !ev.altKey) d = snapMove(SM, d); else S.guides = null;
-          orig.forEach(function (r) { r.o.x = r.x + d.x; r.o.y = r.y + d.y; });
-        }, function () { S.guides = null; if (moved) commit(); });
+        return dragObjs(p);
       }
       // 4) Rahmenauswahl
       if (!e.shiftKey && !e.ctrlKey && !e.metaKey) S.sel = { ids: [], child: null, anchors: [] };
@@ -1531,26 +1661,7 @@
         S.sel = { ids: [found.item.id], child: { item: found.item.id, id: found.ch.id }, anchors: [] };
         if (found.ch.t === 'path') S.style = { stroke: found.ch.stroke, width: found.ch.width, fill: found.ch.fill || 'none', dash: found.ch.dash || 'solid' };
       } else if (!e.shiftKey) S.sel.anchors = [];
-      startDrag(function (q, ev) {
-        if (!moved && !near(q, p, 3)) moved = true;
-        if (!moved) return;
-        var s = isc(found.item), dx = (q.x - last.x) / s, dy = (q.y - last.y) / s; last = q;
-        if (found.ch.t === 'img') {
-          found.ch.x += dx; found.ch.y += dy;
-          S.guides = null;
-          if (S.snap && !ev.altKey) {
-            var vv = vesselRefs(found.item);
-            if (vv.axis != null) {
-              var cxP = toPage(found.item, { x: found.ch.x + found.ch.w / 2, y: 0 }).x, err = vv.axis - cxP;
-              if (Math.abs(err) <= 7 * px()) {
-                found.ch.x += err / s;
-                var bI = itemBBox(found.item, false);
-                S.guides = [{ x: vv.axis, a: bI.y0, b: bI.y1 }];
-              }
-            }
-          }
-        } else found.ch.pts.forEach(function (pt) { pt.x += dx; pt.y += dy; });
-      }, function () { S.guides = null; if (moved) commit(true); });
+      dragChild(found, p);
     },
     dbl: function (p) {
       var sc = selChild(); if (!sc || sc.ch.t !== 'path') return;
@@ -1873,6 +1984,7 @@
     var sc = selChild(), list = sc && sc.item === it ? [sc.ch] : it.ch, bb = null;
     list.forEach(function (c) { bb = G.unionBBox(bb, childBBox(c)); });
     if (!bb) return;
+    if (kind === 'rot' && !(sc && sc.item === it)) { rotateObj(it, deg, toPage(it, { x: (bb.x0 + bb.x1) / 2, y: (bb.y0 + bb.y1) / 2 })); return commit(); }
     var cx = (bb.x0 + bb.x1) / 2, cy = (bb.y0 + bb.y1) / 2, a = (deg || 0) * Math.PI / 180, co = Math.cos(a), si = Math.sin(a);
     var f = kind === 'flip' ? function (x, y) { return { x: 2 * cx - x, y: y }; } : function (x, y) { return { x: cx + (x - cx) * co - (y - cy) * si, y: cy + (x - cx) * si + (y - cy) * co }; };
     list.forEach(function (c) {
@@ -2055,9 +2167,10 @@
   function setTool(t) {
     if (S.pen && t !== 'pen') finishPen();
     S.tool = t; S.calib = null; S.measure = null; S.msnap = null;
-    if (t !== 'direct' && t !== 'select') { S.sel.child = null; S.sel.anchors = []; }
+    if (XF[t]) { S.sel.anchors = []; S.sel.seg = null; var sc = selChild(); if (sc && sc.ch.gen) S.sel.child = null; }          // gewähltes Bild/Linie bleibt gewählt
+    else if (t !== 'direct' && t !== 'select') { S.sel.child = null; S.sel.anchors = []; }
     document.querySelectorAll('#tools button').forEach(function (b) { b.classList.toggle('on', b.dataset.tool === t); });
-    svg.style.cursor = { select: 'default', direct: 'default', hand: 'grab', text: 'text' }[t] || 'crosshair';
+    svg.style.cursor = { select: 'default', direct: 'default', move: 'move', scale: 'nwse-resize', hand: 'grab', text: 'text' }[t] || 'crosshair';
   }
   var cmds = {
     new: async function () { if (await ask(t('Neues Projekt'), t('Alle Tafeln des aktuellen Projekts werden verworfen (vorher speichern!).'), [['', t('Abbrechen')], ['ok', t('Neu beginnen')]])) { fileHandle = null; loadDocData({ doc: newDoc(), assets: {} }); } },
@@ -2075,7 +2188,7 @@
     importDxf: function () { $('fileDxf').click(); }, exportDxf: function () { exportDxf(); },
     exportSvg: function () { exportDialog('svg'); }, exportPng: function () { exportDialog('png'); }, exportJpg: function () { exportDialog('jpg'); },
     undo: undo, redo: redo, copy: copySel, paste: function () { pasteClip(4); }, pasteInPlace: function () { pasteClip(0); }, duplicate: function () { copySel(); pasteClip(4); }, delete: delSel,
-    selectAll: function () { S.sel = { ids: page().objs.map(function (o) { return o.id; }), child: null, anchors: [] }; setTool('select'); render(); },
+    selectAll: function () { S.sel = { ids: page().objs.map(function (o) { return o.id; }), child: null, anchors: [] }; if (!XF[S.tool]) setTool('select'); render(); },
     front: function () { order(true); }, back: function () { order(false); },
     newItem: function () { if (S.pen) finishPen(); S.sel = { ids: [], child: null, anchors: [] }; render(); toast(t('Die nächste Linie beginnt einen neuen Fund.')); },
     vessel: function () { var it = selItem(); if (!it) return toast(t('Bitte zuerst einen Fund auswählen.')); if (!(num(it.dia, 0) > 0)) { var d = prompt(t('Randdurchmesser in cm:'), ''); if (d == null) return; it.dia = num(d, 0); } buildVessel(it); },
@@ -2097,7 +2210,7 @@
   document.querySelectorAll('.menu > button').forEach(function (b) { b.addEventListener('mouseenter', function () { if (document.querySelector('.menu.open')) { closeMenus(); b.parentNode.classList.add('open'); } }); });
 
   /* ---------- Tastatur ---------- */
-  var KEYTOOLS = { v: 'select', a: 'direct', p: 'pen', b: 'free', l: 'line', r: 'rect', e: 'ellipse', g: 'fill', t: 'text', h: 'hand', m: 'measure', x: 'erase' };
+  var KEYTOOLS = { v: 'select', a: 'direct', p: 'pen', b: 'free', l: 'line', r: 'rect', e: 'ellipse', g: 'fill', t: 'text', h: 'hand', m: 'measure', x: 'erase', w: 'move', d: 'rotate', k: 'scale' };
   window.addEventListener('keydown', function (e) {
     var tg = e.target, typing = tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT');
     if (document.querySelector('dialog[open]')) return;
@@ -2136,7 +2249,7 @@
     if (k.indexOf('arrow') === 0) {
       var d = e.shiftKey ? 1 : 0.1, dx = k === 'arrowleft' ? -d : k === 'arrowright' ? d : 0, dy = k === 'arrowup' ? -d : k === 'arrowdown' ? d : 0, sc = selChild();
       e.preventDefault();
-      if (sc && S.tool === 'direct') {
+      if (sc && (S.tool === 'direct' || (XF[S.tool] && !sc.ch.gen))) {
         var s = isc(sc.item);
         if (sc.ch.t === 'img') { sc.ch.x += dx / s; sc.ch.y += dy / s; }
         else (S.sel.anchors.length ? S.sel.anchors.map(function (i) { return sc.ch.pts[i]; }) : sc.ch.pts).forEach(function (pt) { pt.x += dx / s; pt.y += dy / s; });
@@ -2151,6 +2264,9 @@
   var ICONS = {
     select: [N_('Auswahl (V)'), '<path d="M5 3l11 9-5 1 3 6-2 1-3-6-4 3z" fill="currentColor" stroke="none"/>'],
     direct: [N_('Direktauswahl – Punkte bearbeiten (A)'), '<path d="M5 3l11 9-5 1 3 6-2 1-3-6-4 3z"/>'],
+    move: [N_('Verschieben (W)'), '<path d="M12 3v18M3 12h18M9.5 5.5L12 3l2.5 2.5M9.5 18.5L12 21l2.5-2.5M5.5 9.5L3 12l2.5 2.5M18.5 9.5L21 12l-2.5 2.5"/>'],
+    rotate: [N_('Drehen (D)'), '<path d="M19.5 12a7.5 7.5 0 1 1-2.5-5.600"/><path d="M17.5 2.5v4.300h-4.300"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>'],
+    scale: [N_('Skalieren – vergrößern/verkleinern (K)'), '<rect x="3.5" y="12.5" width="8" height="8"/><path d="M3.5 9V3.5h17v17H15M12.5 11.5l5-5M13.5 6.5h4v4"/>'],
     pen: [N_('Zeichenstift – Linien nachfahren (P)'), '<path d="M4 20l2-7 9-9 5 5-9 9z"/><path d="M13 6l5 5"/><circle cx="4.5" cy="19.5" r="1.2" fill="currentColor"/>'],
     free: [N_('Freihand (B)'), '<path d="M3 17c3-8 5-9 7-4s4 4 6-2 3-5 5-3"/>'],
     line: [N_('Linie (L)'), '<path d="M4 19L20 5"/>'],
@@ -2162,7 +2278,7 @@
     measure: [N_('Messen – Länge von Linien und Abständen (M)'), '<path d="M3 16.5L16.5 3l4.5 4.5L7 21z"/><path d="M7.5 12l2 2M10.5 9l2 2M13.5 6l2 2"/>'],
     hand: [N_('Ansicht verschieben (H oder Leertaste)'), '<path d="M8 12V6a1.5 1.5 0 013 0v5V4.5a1.5 1.5 0 013 0V11V6a1.5 1.5 0 013 0v8c0 4-2.500 6-6 6-3 0-4.500-1.500-6.500-5L5 12.500c-.8-1.500 1.200-2.600 2.200-1.300z"/>']
   };
-  ['select', 'direct', null, 'pen', 'free', 'line', 'rect', 'ellipse', null, 'fill', 'text', 'measure', 'erase', null, 'hand'].forEach(function (tl) {
+  ['select', 'direct', null, 'move', 'rotate', 'scale', null, 'pen', 'free', 'line', 'rect', 'ellipse', null, 'fill', 'text', 'measure', 'erase', null, 'hand'].forEach(function (tl) {
     if (!tl) return $('tools').appendChild(h('div', { class: 'gap' }));
     var b = h('button', { title: t(ICONS[tl][0]), onclick: function () { setTool(tl); render(); } });
     b.dataset.tool = tl; b.innerHTML = '<svg viewBox="0 0 24 24" style="color:#26231f">' + ICONS[tl][1] + '</svg>';
@@ -2306,7 +2422,7 @@
           toast(t('Innenseite als Parallelkurve erzeugt – mit der Direktauswahl nachbearbeiten.'));
         }, t('Erzeugt eine um die Wandstärke versetzte Parallelkurve (zur Achse hin, sonst rechts der Laufrichtung)')),
         sc.item.ch.filter(function (x) { return x !== sc.ch && !(x.gen && x.gen === sc.ch.id); }).length ? btn(t('Als eigenen Fund herauslösen'), function () { detachChild(sc.item, sc.ch); }, t('Diese Linie (samt ihrer Achse und Spiegelung) wird ein eigener Fund an gleicher Stelle')) : null)));
-    if (S.tool === 'select' && objs.length && !sc) secs.push(buildTransform(objs));
+    if ((S.tool === 'select' || XF[S.tool]) && objs.length && !sc) secs.push(buildTransform(objs));
     secs.push(s2);
 
     // --- Tafel
@@ -2445,8 +2561,8 @@
         h('span', { class: 'nm', text: layerName(el) }),
         el.opacity != null && el.opacity < 1 ? h('small', { text: Math.round(el.opacity * 100) + ' %' }) : null);
       r.addEventListener('click', function () {
-        if (parent) { S.sel = { ids: [parent.id], child: { item: parent.id, id: el.id }, anchors: [] }; if (S.tool !== 'select' && S.tool !== 'direct') setTool('direct'); }
-        else { S.sel = { ids: [el.id], child: null, anchors: [] }; if (S.tool !== 'select' && S.tool !== 'direct') setTool('select'); }
+        if (parent) { S.sel = { ids: [parent.id], child: { item: parent.id, id: el.id }, anchors: [] }; if (S.tool !== 'select' && S.tool !== 'direct' && (!XF[S.tool] || el.gen)) setTool('direct'); }
+        else { S.sel = { ids: [el.id], child: null, anchors: [] }; if (S.tool !== 'select' && S.tool !== 'direct' && !XF[S.tool]) setTool('select'); }
         render();
       });
       r.addEventListener('dragstart', function (e) { dragged = { arr: arr, el: el }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', el.id); });

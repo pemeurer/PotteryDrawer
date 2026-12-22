@@ -33,7 +33,7 @@ PotteryDrawer comes in two versions with the same features and the same project 
 - Snapping while editing: dragged anchor points, new pen points and the start and end of new lines snap to line ends, anchor points, intersections and lines.
 - *Measure* (ruler, key M): drag for a distance, click a line for its length or perimeter. Shown at actual size (using the scale of the find) and on the plate; snaps to anchor points, intersections and lines.
 - *Erase/cut* (key X): drag a frame over lines to remove the part inside (exact, also on curves); click a line to split it there (scissors); Alt+click removes a segment.
-- *Transform:* multiple selection with Ctrl/⌘-click and Shift-click. Selection frame with corner handles (size or scale) and a rotation handle (Shift = 15° steps) for one or several objects. A "Transform" box with 3×3 reference point, X/Y, W/H (proportional, changes the scale), angle and buttons (rotate ±90°/±15°, flip horizontally/vertically, ±10 %). Keyboard: Ctrl+←/→ rotate, Ctrl+↑/↓ size.
+- *Transform:* multiple selection with Ctrl/⌘-click and Shift-click. Selection frame with corner handles (size or scale) and a rotation handle (Shift = 15° steps) for one or several objects. A "Transform" box with 3×3 reference point, X/Y, W/H (proportional, changes the scale), angle and buttons (rotate ±90°/±15°, flip horizontally/vertically, ±10 %). Keyboard: Ctrl+←/→ rotate, Ctrl+↑/↓ size. Also as tools in the left toolbar: move (W), rotate (D) and scale (K) – drag anywhere on the plate, around the chosen reference point; they also act on a single selected image or line.
 - *Replace* an image or pencil draft with a revised version in the same place (centre, rotation and layer are kept). *Paste in place* (Ctrl+Shift+V), also onto another plate.
 - Line width (default 0.5 pt), colour, dashed/dotted lines, filling of closed areas — also areas enclosed by several lines.
 - Undo with Backspace or Ctrl+Z, redo with Ctrl+Y.
@@ -115,6 +115,7 @@ Projects are saved as `*.potterydrawer.json` (images embedded). Both versions re
 | Backspace / Ctrl+Z | Undo | Ctrl+Y | Redo |
 | S | Snapping on/off | N | Start a new find |
 | M | Measure | X | Erase/cut |
+| W, D | Move, rotate | K | Scale (enlarge/reduce) |
 | Ctrl+← / → | Rotate | Ctrl+↑ / ↓ | Change size |
 | Ctrl+Shift+V | Paste in place | O | Show/hide pencil drafts |
 | F1 | Help | | |

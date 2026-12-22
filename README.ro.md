@@ -33,7 +33,7 @@ PotteryDrawer există în două versiuni, cu aceleași funcții și același for
 - Fixare la editare: punctele de ancorare trase, punctele noi ale stiloului, precum și începutul și sfârșitul liniilor noi se fixează pe capete de linii, puncte de ancorare, intersecții și linii.
 - *Măsurare* (riglă, tasta M): tragere = distanță, clic pe o linie = lungimea, respectiv perimetrul ei. Afișare în mărime reală (după scara piesei) și pe planșă; fixare pe puncte de ancorare, intersecții și linii.
 - *Radieră/foarfecă* (tasta X): trageți un cadru peste linii = elimină partea din interior (exact, inclusiv la curbe); clic pe o linie = o desparte acolo (foarfecă); Alt+clic = elimină segmentul.
-- *Transformare:* selecție multiplă cu Ctrl/⌘+clic și Shift+clic. Cadru de selecție cu mânere în colțuri (mărime, respectiv scară) și mâner de rotire (Shift = pași de 15°) pentru unul sau mai multe obiecte. Câmpul „Transformare” cu punct de referință 3×3, X/Y, L/Î (proporțional, modifică scara), unghi și butoane (rotire ±90°/±15°, oglindire orizontală/verticală, ±10 %). Tastatură: Ctrl+←/→ rotire, Ctrl+↑/↓ mărime.
+- *Transformare:* selecție multiplă cu Ctrl/⌘+clic și Shift+clic. Cadru de selecție cu mânere în colțuri (mărime, respectiv scară) și mâner de rotire (Shift = pași de 15°) pentru unul sau mai multe obiecte. Câmpul „Transformare” cu punct de referință 3×3, X/Y, L/Î (proporțional, modifică scara), unghi și butoane (rotire ±90°/±15°, oglindire orizontală/verticală, ±10 %). Tastatură: Ctrl+←/→ rotire, Ctrl+↑/↓ mărime. Și ca instrumente în bara din stânga: mută (W), rotește (D) și scalează (K) – trageți oriunde pe planșă, în jurul punctului de referință ales; acționează și asupra unei singure imagini sau linii selectate.
 - *Înlocuirea* imaginii sau a schiței: o versiune revizuită este așezată în același loc (centrul, rotirea și stratul se păstrează). *Lipire în poziția originală* (Ctrl+Shift+V), inclusiv pe o altă planșă.
 - Grosimea liniei (implicit 0,5 pt), culoare, linii întrerupte/punctate, umplerea suprafețelor închise – inclusiv a suprafețelor delimitate de mai multe linii.
 - Anulare cu Backspace sau Ctrl+Z, refacere cu Ctrl+Y.
@@ -115,6 +115,7 @@ Proiectele sunt salvate ca `*.potterydrawer.json` (cu imaginile încorporate). A
 | Backspace / Ctrl+Z | Anulează | Ctrl+Y | Refă |
 | S | Fixare pornită/oprită | N | Începe o piesă nouă |
 | M | Măsurare | X | Radieră/foarfecă |
+| W, D | Mută, rotește | K | Scalează (mărește/micșorează) |
 | Ctrl+← / → | Rotire | Ctrl+↑ / ↓ | Modificare mărime |
 | Ctrl+Shift+V | Lipire în poziția originală | O | Schițe afișate/ascunse |
 | F1 | Ajutor | | |

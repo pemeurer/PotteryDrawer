@@ -33,7 +33,7 @@ PotteryDrawer, aynı işlevlere ve aynı proje biçimine sahip iki sürüm hâli
 - Düzenlerken yaslama: sürüklenen bağlantı noktaları, yeni kalem noktaları ve yeni çizgilerin başlangıç ve bitiş noktaları çizgi uçlarına, bağlantı noktalarına, kesişim noktalarına ve çizgilere yaslanır.
 - *Ölç* (cetvel, M tuşu): sürükleme = mesafe, bir çizgiye tıklama = çizginin uzunluğu veya çevresi. Gerçek boyutta (buluntunun ölçeğine göre) ve levha üzerindeki boyutta gösterilir; bağlantı noktalarına, kesişim noktalarına ve çizgilere yaslanır.
 - *Silgi/makas* (X tuşu): çizgilerin üzerine çerçeve çizme = içindeki kısmı silme (eğrilerde de tam olarak); bir çizgiye tıklama = orada bölme (makas); Alt+tıklama = segmenti silme.
-- *Dönüştür:* Ctrl/⌘ ve Shift ile tıklayarak çoklu seçim. Bir veya birden fazla nesne için köşe tutamaçları (boyut veya ölçek) ve döndürme tutamacı (Shift = 15° adımlar) olan seçim çerçevesi. 3×3 referans noktası, X/Y, G/Y (orantılı, ölçeği değiştirir), açı ve düğmeler (±90°/±15° döndürme, yatay/dikey çevirme, ±%10) içeren “Dönüştür” alanı. Klavye: Ctrl+←/→ döndürme, Ctrl+↑/↓ boyut.
+- *Dönüştür:* Ctrl/⌘ ve Shift ile tıklayarak çoklu seçim. Bir veya birden fazla nesne için köşe tutamaçları (boyut veya ölçek) ve döndürme tutamacı (Shift = 15° adımlar) olan seçim çerçevesi. 3×3 referans noktası, X/Y, G/Y (orantılı, ölçeği değiştirir), açı ve düğmeler (±90°/±15° döndürme, yatay/dikey çevirme, ±%10) içeren “Dönüştür” alanı. Klavye: Ctrl+←/→ döndürme, Ctrl+↑/↓ boyut. Sol araç çubuğunda ayrı araçlar olarak da: taşı (W), döndür (D) ve ölçekle (K) – levhanın herhangi bir yerinde, seçilen referans noktası etrafında sürükleyin; seçili tek bir görüntü veya çizgi üzerinde de çalışırlar.
 - Görüntüyü veya taslak çizimi *değiştir:* gözden geçirilmiş bir sürüm aynı yere gelir (merkez, döndürme ve katman korunur). *Yerinde yapıştır* (Ctrl+Shift+V), başka bir levhada da.
 - Çizgi kalınlığı (varsayılan 0,5 pt), renk, kesikli/noktalı çizgiler, kapalı alanları doldurma – birden fazla çizginin çevrelediği alanlar dahil.
 - Backspace veya Ctrl+Z ile geri alma, Ctrl+Y ile yineleme.
@@ -115,6 +115,7 @@ Projeler `*.potterydrawer.json` olarak kaydedilir (görüntüler gömülüdür).
 | Backspace / Ctrl+Z | Geri al | Ctrl+Y | Yinele |
 | S | Yaslama açık/kapalı | N | Yeni buluntuya başla |
 | M | Ölç | X | Silgi/makas |
+| W, D | Taşı, döndür | K | Ölçekle (büyüt/küçült) |
 | Ctrl+← / → | Döndür | Ctrl+↑ / ↓ | Boyutu değiştir |
 | Ctrl+Shift+V | Yerinde yapıştır | O | Taslak çizimler açık/kapalı |
 | F1 | Yardım | | |

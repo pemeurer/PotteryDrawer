@@ -33,7 +33,7 @@ PotteryDrawer existe en deux versions, avec les mêmes fonctions et le même for
 - Magnétisme pendant la modification : les points d'ancrage déplacés, les nouveaux points de la plume ainsi que le début et la fin des nouvelles lignes s'accrochent aux extrémités de lignes, aux points d'ancrage, aux intersections et aux lignes.
 - *Mesurer* (règle, touche M) : glisser = distance, clic sur une ligne = sa longueur ou son périmètre. Valeurs affichées en grandeur réelle (d'après l'échelle de l'objet) et sur la planche ; magnétisme sur les points d'ancrage, les intersections et les lignes.
 - *Gomme/ciseaux* (touche X) : tracer un cadre sur des lignes = supprimer la partie qu'il contient (avec précision, y compris sur les courbes) ; clic sur une ligne = la couper à cet endroit (ciseaux) ; Alt+clic = supprimer un segment.
-- *Transformer :* sélection multiple par Ctrl/⌘+clic et Maj+clic. Cadre de sélection avec poignées d'angle (taille ou échelle) et poignée de rotation (Maj = pas de 15°) pour un ou plusieurs objets. Champ « Transformer » avec point de référence 3×3, X/Y, L/H (proportionnel, modifie l'échelle), angle et boutons (pivoter de ±90°/±15°, retourner horizontalement/verticalement, ±10 %). Clavier : Ctrl+←/→ pour pivoter, Ctrl+↑/↓ pour la taille.
+- *Transformer :* sélection multiple par Ctrl/⌘+clic et Maj+clic. Cadre de sélection avec poignées d'angle (taille ou échelle) et poignée de rotation (Maj = pas de 15°) pour un ou plusieurs objets. Champ « Transformer » avec point de référence 3×3, X/Y, L/H (proportionnel, modifie l'échelle), angle et boutons (pivoter de ±90°/±15°, retourner horizontalement/verticalement, ±10 %). Clavier : Ctrl+←/→ pour pivoter, Ctrl+↑/↓ pour la taille. Aussi comme outils dans la barre de gauche : déplacer (W), faire pivoter (D) et mettre à l'échelle (K) – glisser n'importe où sur la planche, autour du point de référence choisi ; ils agissent aussi sur une seule image ou ligne sélectionnée.
 - *Remplacer* une image ou une esquisse : une version retravaillée prend exactement la même place (centre, rotation et calque sont conservés). *Coller sur place* (Ctrl+Maj+V), y compris sur une autre planche.
 - Épaisseur du trait (par défaut 0,5 pt), couleur, traits tiretés/pointillés, remplissage des surfaces fermées – y compris des surfaces délimitées par plusieurs lignes.
 - Annuler avec Retour arrière ou Ctrl+Z, rétablir avec Ctrl+Y.
@@ -115,6 +115,7 @@ Les projets sont enregistrés au format `*.potterydrawer.json` (images incorpor�
 | Retour arrière / Ctrl+Z | Annuler | Ctrl+Y | Rétablir |
 | S | Activer/désactiver le magnétisme | N | Commencer un nouvel objet |
 | M | Mesurer | X | Gomme/ciseaux |
+| W, D | Déplacer, faire pivoter | K | Mettre à l'échelle (agrandir/réduire) |
 | Ctrl+← / → | Pivoter | Ctrl+↑ / ↓ | Modifier la taille |
 | Ctrl+Maj+V | Coller sur place | O | Afficher/masquer les esquisses |
 | F1 | Aide | | |

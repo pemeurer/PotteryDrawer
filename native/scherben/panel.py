@@ -898,7 +898,7 @@ class Panel(QScrollArea):
         else:
             lay.addWidget(self._build_style())
             s = self.state
-            if s.tool == 'select' and s.sel_objs() and not s.sel_child():
+            if (s.tool == 'select' or s.tool in M.XF_TOOLS) and s.sel_objs() and not s.sel_child():
                 lay.addWidget(self._build_transform(s.sel_objs()))
             lay.addWidget(self._build_selection())
             lay.addWidget(self._build_page())
@@ -2006,7 +2006,7 @@ class Panel(QScrollArea):
         else:
             st.sel = {'ids': [el['id']], 'child': None, 'anchors': [], 'seg': None}
             want = 'select'
-        if st.tool not in ('select', 'direct'):
+        if st.tool not in ('select', 'direct') + (() if parent_item is not None and el.get('gen') else M.XF_TOOLS):
             if hasattr(self.canvas, 'set_tool'):
                 self.canvas.set_tool(want)
             else:

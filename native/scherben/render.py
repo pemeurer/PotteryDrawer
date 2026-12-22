@@ -421,7 +421,17 @@ def draw_path_child(p: QPainter, c: dict, s: float) -> None:
     cr = clip_rect(c)
     if cr is not None:
         p.save()
-        p.setClipRect(cr, Qt.ClipOperation.IntersectClip)
+        cx = c['clipX']
+        if cx.get('rot'):           # mitgedrehte Schnittkante (gedrehtes Gefäß)
+            tr = QTransform()
+            tr.translate(cx['x'], cx.get('y') or 0)
+            tr.rotate(cx['rot'])
+            tr.translate(-cx['x'], -(cx.get('y') or 0))
+            pp = QPainterPath()
+            pp.addPolygon(tr.map(QPolygonF(cr)))
+            p.setClipPath(pp, Qt.ClipOperation.IntersectClip)
+        else:
+            p.setClipRect(cr, Qt.ClipOperation.IntersectClip)
     fill = c.get('fill')
     if fill and fill != 'none':
         p.fillPath(qp, QBrush(qcolor(fill)))
@@ -735,7 +745,9 @@ def path_markup(c: dict, s: float) -> str:
         X, BIG = M.r3(cx['x']), CLIP_BIG
         right = cx.get('side') == 'right'
         return ('<clipPath id="' + cid + '"><rect x="' + _s(X if right else -BIG) + '" y="' + _s(-BIG) + '" width="' +
-                _s(BIG if right else X + BIG) + '" height="' + _s(2 * BIG) + '"/></clipPath><path' + a + op_attr(c) +
+                _s(BIG if right else X + BIG) + '" height="' + _s(2 * BIG) + '"' +
+                (' transform="rotate(' + _n(cx['rot']) + ' ' + _s(X) + ' ' + _s(M.r3(cx.get('y') or 0)) + ')"' if cx.get('rot') else '') +
+                '/></clipPath><path' + a + op_attr(c) +
                 ' clip-path="url(#' + cid + ')"/>')
     return '<path' + a + op_attr(c) + '/>'
 
